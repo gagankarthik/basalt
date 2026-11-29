@@ -6,7 +6,7 @@ import { Nav } from "./Landing";
 import { Sel } from "./ui";
 import "./landing.css";
 
-const POINTS = ["See it with your own kind of data", "Check whether it fits your databases and team", "Talk through security and access"];
+const POINTS = ["See it with your own kind of data", "Check whether it fits your PostgreSQL setup and team", "Talk through security and access"];
 
 export default function SalesPage() {
   const [f, setF] = useState({ name: "", email: "", company: "", teamSize: "1 to 10", sources: "", message: "", website: "" });
@@ -39,7 +39,7 @@ export default function SalesPage() {
           <form className="lp-sales-form" onSubmit={submit}>
             <div className="lp-sales-row"><label>Your name<input required value={f.name} onChange={set("name")} autoComplete="name" /></label><label>Work email<input required type="email" value={f.email} onChange={set("email")} autoComplete="email" /></label></div>
             <div className="lp-sales-row"><label>Company<input required value={f.company} onChange={set("company")} autoComplete="organization" /></label><label>Team size<Sel className="" value={f.teamSize} onChange={(teamSize) => setF({ ...f, teamSize })} options={["1 to 10", "11 to 50", "51 to 200", "201 to 1,000", "More than 1,000"]} /></label></div>
-            <label>Where your data lives<input value={f.sources} onChange={set("sources")} placeholder="PostgreSQL, MySQL, spreadsheets" /></label>
+            <label>Where your data lives<input value={f.sources} onChange={set("sources")} placeholder="PostgreSQL on RDS, Supabase, self-hosted" /></label>
             <label>How can we help?<textarea rows={4} value={f.message} onChange={set("message")} /></label>
             <label className="lp-sales-trap" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set("website")} /></label>
             {error && <p className="lp-sales-err" role="alert">{error}</p>}

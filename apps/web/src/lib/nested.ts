@@ -1,4 +1,4 @@
-import { lit, q } from "./sql.ts";
+import { q } from "./sql.ts";
 
 export const isNestedType = (type: string) => /^(JSON$|STRUCT\s*\(|MAP\s*\(|UNION\s*\()|\[\d*\]$/i.test(type.trim());
 
@@ -11,60 +11,6 @@ export const fromTextSql = (name: string, type: string) => {
   if (/^JSON$/i.test(t)) return `TRY_CAST(${c} AS JSON)`;
   return isNestedType(t) ? `TRY_CAST(TRY_CAST(${c} AS JSON) AS ${t})` : `TRY_CAST(${c} AS ${t})`;
 };
-
-/** "customer.email", "$.items[0].sku" or `"first name".x` as a quoted JSON path. Null when it isn't one, so it never reaches SQL. */
-export function jsonPath(input: string): string | null {
-  let s = input.trim().replace(/^\$\.?/, ""), out = "$";
-  while (s) {
-    const m = /^\.?(?:"([^"\\]+)"|([^.[\]"'\s\\]+))?((?:\[\d+\])*)/.exec(s);
-    if (!m || !m[0]) return null;
-    const key = m[1] ?? m[2];
-    if (key) out += `."${key}"`;
-    out += m[3];
-    s = s.slice(m[0].length);
-  }
-  return out;
-}
-
-export type LeafType = "VARCHAR" | "BIGINT" | "DOUBLE" | "BOOLEAN" | "JSON";
-export type Leaves = Map<string, { path: string[]; kinds: Set<LeafType> }>;
-
-/** Records every field a value holds. Arrays stay whole as JSON: one row can't become a column per item. */
-export function collectLeaves(leaves: Leaves, value: unknown, path: string[] = []) {
-  const at = (kind?: LeafType) => { const k = JSON.stringify(path); if (!leaves.has(k)) leaves.set(k, { path, kinds: new Set() }); if (kind) leaves.get(k)!.kinds.add(kind); };
-  if (value == null) { at(); return; }
-  if (Array.isArray(value)) { at("JSON"); return; }
-  if (typeof value === "object") {
-    for (const [k, v] of Object.entries(value)) {
-      // Such a key can't be written in a path, so the field stays together rather than being lost
-      if (/["\\]/.test(k)) at("JSON"); else collectLeaves(leaves, v, [...path, k]);
-    }
-    return;
-  }
-  at(typeof value === "boolean" ? "BOOLEAN" : typeof value === "string" ? "VARCHAR" : Number.isInteger(value) ? "BIGINT" : "DOUBLE");
-}
-
-const leafType = (kinds: Set<LeafType>): LeafType => {
-  if (kinds.has("JSON")) return "JSON";
-  if (kinds.size === 1) return [...kinds][0];
-  return kinds.size === 2 && kinds.has("BIGINT") && kinds.has("DOUBLE") ? "DOUBLE" : "VARCHAR";
-};
-
-export const leafName = (to: string, path: string[]) => [to, ...path].join("_").replace(/\W+/g, "_").replace(/_+$/, "");
-
-/** SELECT items for a flattened column. `taken` holds names already in use, and a clash gets a number. */
-export function flattenSql(col: string, to: string, leaves: Leaves, taken: Set<string>) {
-  const src = `to_json(${q(col)})`;
-  return [...leaves.values()].map(({ path, kinds }) => {
-    const p = lit(`$${path.map((k) => `."${k}"`).join("")}`), type = leafType(kinds);
-    const base = leafName(to, path);
-    let name = base, n = 2;
-    while (taken.has(name.toLowerCase())) name = `${base}_${n++}`;
-    taken.add(name.toLowerCase());
-    const expr = type === "JSON" ? `json_extract(${src}, ${p})` : type === "VARCHAR" ? `json_extract_string(${src}, ${p})` : `TRY_CAST(json_extract_string(${src}, ${p}) AS ${type})`;
-    return `${expr} AS ${q(name)}`;
-  });
-}
 
 /** A PostgreSQL array literal, as logical replication sends it, as JSON text. Null when it isn't one. */
 export function pgArrayJson(text: string): string | null {

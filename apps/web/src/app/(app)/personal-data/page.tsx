@@ -34,7 +34,7 @@ function Section({ p, focus }: { p: Pipeline; focus?: string | null }) {
     <section>
       <h2 style={{ marginBottom: 8 }}>{conn?.name}</h2>
       {err && <div className="banner bad"><Icon name="warn" />{err}</div>}
-      {!info && !err ? <Sk h={120} /> : <DataTable<Row> id="personal-data" rows={rows} rowKey={(r) => `${r.stream}.${r.c.name}`} selectable={false} searchPlaceholder="Search columns" initialSort={{ id: "status", dir: "asc" }} empty={<Empty compact icon="shield" title="No personal data found">The scan found no personal data in this source.</Empty>} initialFilters={focus ? { table: [focus] } : undefined}
+      {!info && !err ? <Sk h={120} /> : <DataTable<Row> id={`personal-data-${p.id}`} rows={rows} rowKey={(r) => `${r.stream}.${r.c.name}`} selectable={false} searchPlaceholder="Search columns" initialSort={{ id: "status", dir: "asc" }} empty={<Empty compact icon="shield" title="No personal data found">The scan found no personal data in this source.</Empty>} initialFilters={focus ? { table: [focus] } : undefined}
         filters={[{ id: "status", label: "Status", value: (r) => statusOf(r.rule) }, { id: "table", label: "Table", value: (r) => r.stream }, { id: "found", label: "Found", value: (r) => r.c.pii }]}
         columns={[
           { id: "table", header: "Table", width: 190, sortValue: (r) => r.stream, searchValue: (r) => r.stream, cell: (r) => r.stream },

@@ -7,14 +7,14 @@ import type { SalesRequest, Settings as S } from "@/lib/types";
 
 const ACCENTS: [string, string][] = [["#4124fb", "Basalt indigo"], ["#0a6470", "Teal"], ["#6b3fa0", "Violet"], ["#a3342a", "Brick"], ["#2f6b35", "Forest"], ["#37474f", "Slate"]];
 
-type Alerts = { webhook: string; onSyncFailure: boolean; onCheckFailure: boolean; onRowMismatch: boolean; emailAdmins?: boolean };
+type Alerts = { webhook: string; onSyncFailure: boolean; onRowMismatch: boolean; emailAdmins?: boolean };
 type Smtp = { host: string; port: number; user: string; from: string; secure: boolean; password?: string };
 
 function EmailServer() {
   const [s, setS] = useState<Smtp>({ host: "", port: 587, user: "", from: "", secure: false, password: "" }), [tried, setTried] = useState(false);
   useEffect(() => { call<{ smtp?: Smtp | null }>("/api/alerts").then((r) => { if (r.smtp) setS({ ...r.smtp, password: "" }); }); }, []);
   const go = async (action: string) => { setTried(true); if (!s.host.trim() || !/^\S+@\S+|<\S+@\S+>/.test(s.from)) return; try { const r = await call<{ sentTo?: string }>("/api/alerts", { json: { ...s, action } }); toast(r.sentTo ? `Test email sent to ${r.sentTo}` : "Email server saved"); } catch (e) { toast((e as Error).message, true); } };
-  return <section id="set-email" className="set-row"><div><h2>Email server</h2><p>Used for report subscriptions, alerts and automation emails. Basalt sends through your own mail server.</p></div><div className="set-fields">
+  return <section id="set-email" className="set-row"><div><h2>Email server</h2><p>Used to email alerts to admins. Basalt sends through your own mail server.</p></div><div className="set-fields">
     <div className="form-row"><Field label="Server" error={tried && !s.host.trim() ? "Enter the mail server." : undefined}><input className="input" placeholder="smtp.yourcompany.com" value={s.host} onChange={(e) => setS({ ...s, host: e.target.value })} /></Field><Field label="Port"><input className="input" type="number" value={s.port} onChange={(e) => setS({ ...s, port: Number(e.target.value) })} /></Field></div>
     <div className="form-row"><Field label="User"><input className="input" autoComplete="off" value={s.user} onChange={(e) => setS({ ...s, user: e.target.value })} /></Field><Field label="Password" hint="Leave empty to keep the saved one."><input className="input" type="password" autoComplete="new-password" value={s.password ?? ""} onChange={(e) => setS({ ...s, password: e.target.value })} /></Field></div>
     <Field label="Send from" error={tried && !/\S+@\S+/.test(s.from) ? "Enter an email address." : undefined}><input className="input" placeholder="reports@yourcompany.com" value={s.from} onChange={(e) => setS({ ...s, from: e.target.value })} /></Field>
@@ -22,7 +22,7 @@ function EmailServer() {
     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><Btn variant="primary" onClick={() => go("smtp")}>Save email server</Btn><Btn onClick={() => go("smtpTest")}>Send a test email</Btn></div>
   </div></section>;
 }
-const ALERT_TYPES: [keyof Alerts, string][] = [["emailAdmins", "Also email admins about each alert"], ["onSyncFailure", "A sync fails"], ["onCheckFailure", "A model build or data check fails"], ["onRowMismatch", "Row counts differ between a source and its copy"]];
+const ALERT_TYPES: [keyof Alerts, string][] = [["emailAdmins", "Also email admins about each alert"], ["onSyncFailure", "A sync fails"], ["onRowMismatch", "Row counts differ between a source and its copy"]];
 
 function AlertSettings() {
   const [a, setA] = useState<Alerts | null>(null);
@@ -36,35 +36,7 @@ function AlertSettings() {
   </div></section>;
 }
 
-type Lineage = { settings: { transport: string; url: string; namespace: string; includeSql: boolean }; hasKey: boolean; status: { queued: number; dropped: number; lastError?: string; lastErrorAt?: string; lastSentAt?: string } };
-
-function LineageSettings() {
-  const [d, setD] = useState<Lineage | null>(null), [apiKey, setKey] = useState(""), [tried, setTried] = useState(false);
-  useEffect(() => { call<Lineage>("/api/openlineage").then(setD).catch(() => {}); }, []);
-  if (!d) return null;
-  const s = d.settings, set = (p: Partial<Lineage["settings"]>) => setD({ ...d, settings: { ...s, ...p } }), http = s.transport === "http";
-  const go = async (action: string, done: string) => {
-    setTried(true);
-    if (action !== "removeKey" && (http || action === "test") && !s.url.trim()) return;
-    try { setD(await call<Lineage>("/api/openlineage", { json: { ...s, apiKey, action } })); if (action === "save") setKey(""); toast(done); }
-    catch (e) { toast((e as Error).message, true); call<Lineage>("/api/openlineage").then((r) => setD({ ...r, settings: s })).catch(() => {}); }
-  };
-  return <section id="set-lineage" className="set-row"><div><h2>OpenLineage</h2></div><div className="set-fields">
-    <div className="form-row">
-      <Field label="Send run events to"><Sel options={[["none", "Nowhere"], ["http", "HTTP endpoint"], ["file", "File in the data folder"]]} value={s.transport} onChange={(v) => set({ transport: v })} /></Field>
-      <Field label="Namespace"><input className="input" value={s.namespace} onChange={(e) => set({ namespace: e.target.value })} /></Field>
-    </div>
-    {http && <div className="form-row">
-      <Field label="Endpoint" error={tried && !s.url.trim() ? "Enter the endpoint." : undefined}><input className="input" type="url" placeholder="https://lineage.yourcompany.com/api/v1/lineage" value={s.url} onChange={(e) => set({ url: e.target.value })} /></Field>
-      <Field label="API key"><input className="input" type="password" autoComplete="new-password" placeholder={d.hasKey ? "Saved" : "None"} value={apiKey} onChange={(e) => setKey(e.target.value)} /></Field>
-    </div>}
-    <label className="check"><input type="checkbox" checked={s.includeSql} onChange={(e) => set({ includeSql: e.target.checked })} />Include model SQL text in events</label>
-    {http && <dl className="kv"><dt>Waiting to send</dt><dd>{d.status.queued}</dd><dt>Dropped</dt><dd>{d.status.dropped}</dd><dt>Last sent</dt><dd>{d.status.lastSentAt ? when(d.status.lastSentAt) : "Never"}</dd><dt>Last error</dt><dd className={d.status.lastError ? "err" : ""}>{d.status.lastError ? `${when(d.status.lastErrorAt)}: ${d.status.lastError}` : "None"}</dd></dl>}
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><Btn variant="primary" onClick={() => go("save", "OpenLineage settings saved")}>Save</Btn>{http && <Btn onClick={() => go("test", "Test event accepted")}>Test</Btn>}{http && d.hasKey && <Btn onClick={() => go("removeKey", "API key removed")}>Remove key</Btn>}</div>
-  </div></section>;
-}
-
-type QueryStats = { hits: number; misses: number; skipped: number; hitRate: number; entries: number; bytes: number; maxBytes: number; waiting: number; warmed: number; warmedAt?: string; slowest: { sql: string; runs: number; maxMs: number; avgMs: number }[] };
+type QueryStats = { hits: number; misses: number; skipped: number; hitRate: number; entries: number; bytes: number; maxBytes: number; waiting: number; slowest: { sql: string; runs: number; maxMs: number; avgMs: number }[] };
 function QueryPerformance() {
   const [s, setS] = useState<QueryStats | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => { call<QueryStats>("/api/analytics").then(setS, () => setFailed(true)); }, []);
@@ -75,7 +47,6 @@ function QueryPerformance() {
         <dt>Answered from memory</dt><dd>{s.hits + s.misses ? `${Math.round(s.hitRate * 100)}% of ${(s.hits + s.misses).toLocaleString("en-US")} reads` : "No reads yet"}</dd>
         <dt>Memory used</dt><dd>{mb(s.bytes)} of {mb(s.maxBytes)}, {s.entries.toLocaleString("en-US")} results</dd>
         <dt>Queries waiting</dt><dd>{s.waiting}</dd>
-        <dt>Dashboards prepared</dt><dd>{s.warmedAt ? `${s.warmed} visuals, ${when(s.warmedAt)}` : "Not since the server started"}</dd>
       </dl>
       {s.slowest.length > 0 && <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Slowest queries</th><th className="r">Runs</th><th className="r">Slowest</th><th className="r">Average</th></tr></thead><tbody>{s.slowest.map((q) => <tr key={q.sql}><td className="mono small cell-clip" title={q.sql}>{q.sql}</td><td className="r">{q.runs}</td><td className="r num">{q.maxMs.toLocaleString("en-US")} ms</td><td className="r num">{q.avgMs.toLocaleString("en-US")} ms</td></tr>)}</tbody></table></div>}
     </>}
@@ -107,12 +78,11 @@ export default function Settings() {
     <>
       <PageHead title="Settings" />
       <div className="body set">
-        <nav className="set-nav" aria-label="Settings sections">{[["workspace", "Workspace"], ...(can("admin") ? [["alerts", "Alerts"], ["email", "Email server"], ["queries", "Query performance"], ["lineage", "OpenLineage"], ["sales", "Sales requests"]] : []), ["appearance", "Appearance"], ["numbers", "Numbers and dates"]].map(([id, l]) => <a key={id} href={`#set-${id}`}>{l}</a>)}</nav>
+        <nav className="set-nav" aria-label="Settings sections">{[["workspace", "Workspace"], ...(can("admin") ? [["alerts", "Alerts"], ["email", "Email server"], ["queries", "Query performance"], ["sales", "Sales requests"]] : []), ["appearance", "Appearance"], ["numbers", "Numbers and dates"]].map(([id, l]) => <a key={id} href={`#set-${id}`}>{l}</a>)}</nav>
         <section id="set-workspace" className="set-row"><div><h2>Workspace</h2><p>The name people see across Basalt.</p></div><div className="set-fields"><Field label="Workspace name"><input disabled={off} className="input" value={s.workspace} onChange={(e) => set({ workspace: e.target.value })} /></Field></div></section>
         {can("admin") && <AlertSettings />}
         {can("admin") && <EmailServer />}
         {can("admin") && <QueryPerformance />}
-        {can("admin") && <LineageSettings />}
         {can("admin") && <SalesRequests />}
         <section id="set-appearance" className="set-row"><div><h2>Appearance</h2><p>The accent color, theme and spacing.</p></div><div className="set-fields">
           <div className="field"><span className="lab">Accent color</span><div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>{ACCENTS.map(([c, n]) => <button key={c} disabled={off} aria-label={n} aria-pressed={s.accent === c} title={n} onClick={() => set({ accent: c })} style={{ width: 28, height: 28, borderRadius: 4, background: c, border: s.accent === c ? "2px solid var(--ink)" : "1px solid var(--line-2)", cursor: "pointer" }} />)}<label className="check small">Custom <input disabled={off} type="color" aria-label="Custom accent color" value={s.accent} onChange={(e) => set({ accent: e.target.value })} /></label></div></div>
@@ -121,7 +91,7 @@ export default function Settings() {
             <Field label="Density"><Sel disabled={off} options={[["compact", "Compact"], ["regular", "Regular"]]} value={s.density} onChange={(v) => set({ density: v as S["density"] })} /></Field>
           </div>
         </div></section>
-        <section id="set-numbers" className="set-row"><div><h2>Numbers and dates</h2><p>How values appear in tables and dashboards.</p></div><div className="set-fields">
+        <section id="set-numbers" className="set-row"><div><h2>Numbers and dates</h2><p>How values appear in tables and charts.</p></div><div className="set-fields">
           <div className="form-row">
             <Field label="Currency"><Sel disabled={off} options={[["USD", "US dollar"], ["CAD", "Canadian dollar"], ["EUR", "Euro"], ["GBP", "British pound"], ["AUD", "Australian dollar"]]} value={s.currency} onChange={(v) => set({ currency: v })} /></Field>
             <Field label="Number format"><Sel disabled={off} options={[["en-US", "1,234,567.50 (US)"], ["en-GB", "1,234,567.50 (UK)"], ["de-DE", "1.234.567,50 (Europe)"]]} value={s.locale} onChange={(v) => set({ locale: v })} /></Field>

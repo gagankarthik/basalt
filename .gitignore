@@ -38,14 +38,6 @@ data/
 .env*
 !.env.example
 
-# Python and dbt
-.venv/
-venv/
-__pycache__/
-*.pyc
-dbt_packages/
-logs/
-
 # logs and temp files
 *.log
 *.tmp

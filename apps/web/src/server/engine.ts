@@ -73,19 +73,6 @@ export async function withConn<T>(fn: (c: DuckDBConnection) => Promise<T>, db?: 
   return db ? connect(db) : gate.run(() => connect(warehouse()));
 }
 
-/**
- * DuckDB allows one writing process, so while real dbt runs the warehouse file is closed here. Other requests wait, and the next one
- * reopens it with the same lock, even if fn throws or dbt was stopped.
- */
-export function withWarehouseClosed<T>(fn: (file: string) => Promise<T>): Promise<T> {
-  return gate.exclusive(async () => {
-    const open = cache.warehouse;
-    cache.warehouse = undefined;
-    if (open) (await open.catch(() => null))?.closeSync();
-    return fn(dataPath("warehouse.duckdb"));
-  });
-}
-
 export function toResult(reader: { columnNames(): string[]; columnTypes(): { toString(): string }[]; getRowObjectsJson(): unknown[] }, started: number, limit: number): Result {
   const names = reader.columnNames(), types = reader.columnTypes().map(String);
   const columns = names.map((name, i) => ({ name, type: types[i], kind: kindOf(types[i]) }));

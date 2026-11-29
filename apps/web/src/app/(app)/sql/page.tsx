@@ -4,14 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { sql as sqlLang } from "@codemirror/lang-sql";
 import { keymap } from "@codemirror/view";
 import { Prec } from "@codemirror/state";
-import { Chart } from "@/components/Chart";
+import { Chart, type ChartType } from "@/components/Chart";
 import { ResultGrid } from "@/components/DataGrid";
 import { Icon } from "@/components/icons";
 import { Empty, Btn, Field, Modal, Pop, Sel, Spinner, Tabs, toast, Split, SplitToggle } from "@/components/ui";
 import { download, refreshTables, sql, uid, useApp, useIsDark, useTables, when } from "@/lib/client";
 import { q, toCsv } from "@/lib/sql";
-import { resultSheet, toXlsx } from "@/lib/xlsx";
-import type { Result, VisualType, Widget } from "@/lib/types";
+import type { Result } from "@/lib/types";
 
 const CodeMirror = dynamic(() => import("@uiw/react-codemirror"), { ssr: false });
 type Tab = { id: string; name: string; text: string; savedId?: string };
@@ -22,7 +21,7 @@ export default function SqlEditor() {
   const [tabs, setTabs] = useState<Tab[]>([{ id: "t1", name: "Query 1", text: "" }]);
   const [active, setActive] = useState("t1"), [running, setRunning] = useState(false), [res, setRes] = useState<Result | null>(null), [err, setErr] = useState(""), [view, setView] = useState("Results");
   const [open, setOpen] = useState<Record<string, boolean>>({ analytics: true }), [saving, setSaving] = useState(false), [saveName, setSaveName] = useState(""), [hist, setHist] = useState<Hist[]>([]);
-  const [vis, setVis] = useState<VisualType>("column");
+  const [vis, setVis] = useState<ChartType>("column");
   const tab = tabs.find((t) => t.id === active)!;
   // Starts on a table this workspace really has, rather than one that only exists in the sample
   const firstTable = (tables?.find((t) => t.schema === "analytics") ?? tables?.[0])?.full;
@@ -57,8 +56,7 @@ export default function SqlEditor() {
   const numCols = res?.columns.filter((c) => c.kind === "number") ?? [], dimCol = res?.columns.find((c) => c.kind !== "number") ?? res?.columns[0];
   const [yCol, setYCol] = useState(""); const [xCol, setXCol] = useState("");
   const x = xCol && res?.columns.some((c) => c.name === xCol) ? xCol : dimCol?.name, y = yCol && numCols.some((c) => c.name === yCol) ? yCol : numCols[0]?.name;
-  const chartWidget: Widget = { id: "q", title: "Result", type: vis, x: 0, y: 0, w: 1, h: 1, table: "", measures: [{ column: y ?? "", agg: "sum", label: y }], filters: [], showLegend: false };
-  const chartRes: Result | null = res && x && y ? { ...res, rows: res.rows.slice(0, 500).map((r) => ({ d: r[x], m0: r[y] })) } : null;
+  const chartRows = res && x && y ? res.rows.slice(0, 500).map((r) => ({ d: r[x], m0: r[y] })) : null;
 
   return (
     <Split id="sql" width={240} label="Schema">
@@ -88,7 +86,7 @@ export default function SqlEditor() {
           <Btn icon="save" onClick={() => { setSaveName(tab.name); setSaving(true); }}>Save</Btn>
           <Pop width={420} trigger={(_, t) => <Btn icon="history" onClick={t}>History</Btn>}>{(close) => <div className="menu" style={{ padding: 0 }}>{hist.slice(0, 30).map((h, i) => <button key={i} onClick={() => { setText(h.text); close(); }} style={{ height: "auto", padding: "5px 8px", display: "block", whiteSpace: "normal" }}><code style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.text}</code><span className="small faint">{when(h.at)}, {h.rows} rows, {h.ms} ms</span></button>)}{!hist.length && <p className="muted small" style={{ padding: 8 }}>Queries you run in this browser appear here.</p>}</div>}</Pop>
           <div className="grow" />
-          {res && <><Btn icon="download" onClick={() => download("query-result.xlsx", new Uint8Array(toXlsx(resultSheet(res), "Query result")), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}>Export Excel</Btn><Btn icon="download" onClick={() => download("query-result.csv", toCsv(res))}>Export CSV</Btn></>}
+          {res && <Btn icon="download" onClick={() => download("query-result.csv", toCsv(res))}>Export CSV</Btn>}
         </div>
         <div style={{ height: "34%", minHeight: 140, flex: "none", borderBottom: "1px solid var(--line)", overflow: "auto" }}>
           <CodeMirror value={tab.text} onChange={setText} extensions={extensions} height="100%" style={{ height: "100%" }} theme={dark ? "dark" : "light"} aria-label="SQL editor" basicSetup={{ highlightActiveLine: false }} />
@@ -98,11 +96,11 @@ export default function SqlEditor() {
         {res && <div className="fill">
           <Tabs tabs={["Results", "Chart"]} value={view} onChange={setView} />
           {view === "Results" ? <ResultGrid result={res} /> : <div className="fill" style={{ padding: 12, minHeight: 300 }}>
-            {chartRes ? <><div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
-              <Field label="Chart"><Sel options={[["column", "Column"], ["bar", "Bar"], ["line", "Line"], ["area", "Area"], ["donut", "Donut"], ["treemap", "Treemap"]]} value={vis} onChange={(v) => setVis(v as VisualType)} /></Field>
+            {chartRows ? <><div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+              <Field label="Chart"><Sel options={[["column", "Column"], ["bar", "Bar"], ["line", "Line"], ["area", "Area"], ["donut", "Donut"]]} value={vis} onChange={(v) => setVis(v as ChartType)} /></Field>
               <Field label="Label"><Sel options={res.columns.map((c) => c.name)} value={x ?? ""} onChange={setXCol} /></Field>
               <Field label="Value"><Sel options={numCols.map((c) => c.name)} value={y ?? ""} onChange={setYCol} /></Field>
-            </div><div style={{ flex: 1, minHeight: 260 }}><Chart w={chartWidget} result={chartRes} /></div></> : <p className="muted">This result needs at least one number column to chart.</p>}
+            </div><div style={{ flex: 1, minHeight: 260 }}><Chart type={vis} name={y!} rows={chartRows} /></div></> : <p className="muted">This result needs at least one number column to chart.</p>}
           </div>}
           <div className="statusbar"><span>Ran in {res.ms} ms{res.truncated ? ", showing the first 20,000 rows" : ""}</span></div>
         </div>}

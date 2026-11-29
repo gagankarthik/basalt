@@ -1,7 +1,6 @@
 "use client";
 
 import { Btn, NoResults, Sel } from "./ui";
-import { toXlsx } from "@/lib/xlsx";
 import {
   useCallback,
   useEffect,
@@ -114,12 +113,6 @@ function compare(a: unknown, b: unknown) {
   });
 }
 
-function saveXlsx(rows: (string | number | null | undefined)[][], name: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([new Uint8Array(toXlsx(rows))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-  a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 function toCsv(rows: (string | number | null | undefined)[][]) {
   return rows
     .map((row) =>
@@ -238,32 +231,19 @@ function ExportMenu({
   label,
   trigger,
   onExport,
-  xlsx,
 }: {
   label: string;
   trigger: ReactNode;
-  onExport: (format: "xlsx" | "csv") => void;
-  xlsx: boolean;
+  onExport: () => void;
 }) {
   const item =
     "hover:bg-surface-2 flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px]";
   return (
     <Menu label={label} align="end" trigger={trigger}>
-      {xlsx && (
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => onExport("xlsx")}
-          className={item}
-        >
-          <Icon name="file" className="text-subtle size-4" />
-          Export as Excel (.xlsx)
-        </button>
-      )}
       <button
         type="button"
         role="menuitem"
-        onClick={() => onExport("csv")}
+        onClick={onExport}
         className={item}
       >
         <Icon name="file" className="text-subtle size-4" />
@@ -394,7 +374,6 @@ export default function DataTable<T>({
   empty,
   exportName,
   exportable = false,
-  exportXlsx,
   initialSort = null,
   defaultPageSize = 25,
   selectable = true,
@@ -416,8 +395,6 @@ export default function DataTable<T>({
   exportName?: string;
   // CSV export is a staff-only tool; customer-facing apps leave it off.
   exportable?: boolean;
-  // Adds "Export as Excel" to the export menu. Apps pass their own writer so shared code stays dependency-free.
-  exportXlsx?: (rows: ExportRows, filename: string) => void | Promise<void>;
   initialSort?: Sort;
   defaultPageSize?: number;
   selectable?: boolean;
@@ -553,7 +530,7 @@ export default function DataTable<T>({
     setPage(0);
   };
 
-  const exportRows = (source: T[], format: "xlsx" | "csv" = "csv") => {
+  const exportRows = (source: T[]) => {
     const cols = visible.filter(
       (c) => c.exportValue || c.sortValue || c.searchValue,
     );
@@ -566,9 +543,7 @@ export default function DataTable<T>({
       ),
     ];
     const base = `${exportName ?? id}-${new Date().toISOString().slice(0, 10)}`;
-    if (format === "xlsx" && exportXlsx) void exportXlsx(data, `${base}.xlsx`);
-    else if (format === "xlsx") saveXlsx(data, `${base}.xlsx`);
-    else download(`${base}.csv`, toCsv(data));
+    download(`${base}.csv`, toCsv(data));
   };
 
   const startResize = (
@@ -807,8 +782,7 @@ export default function DataTable<T>({
           {exportable && (
             <ExportMenu
               label={`Export ${processed.length} rows`}
-              xlsx
-              onExport={(format) => exportRows(processed, format)}
+              onExport={() => exportRows(processed)}
               trigger={
                 <>
                   <Icon name="upload" className="size-4 rotate-180" />
@@ -843,8 +817,7 @@ export default function DataTable<T>({
               <span className="bg-border mx-1 h-4 w-px" />
               <ExportMenu
                 label={`Export ${selectedRows.length} selected rows`}
-                xlsx
-                onExport={(format) => exportRows(selectedRows, format)}
+                onExport={() => exportRows(selectedRows)}
                 trigger={
                   <>
                     Export selected

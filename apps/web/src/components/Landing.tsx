@@ -26,34 +26,20 @@ type MenuItem = { icon?: IconName; logo?: BrandName; name: string; line: string;
 type Menu = { label: string; groups: { title: string; items: MenuItem[] }[]; aside?: { title: string; body: string; cta: string; href: string } };
 const MENUS: Menu[] = [
   { label: "Product", groups: [
-    { title: "Move and shape data", items: [
-      { icon: "flow", name: "Pipelines", line: "Sync on a schedule, with a row check after every run", href: "#connect" },
-      { icon: "shield", name: "Personal data", line: "Mask sensitive columns before anything is stored", href: "#protect" },
-      { icon: "model", name: "Transformations", line: "SQL, Python, dbt-style models or a no-code editor", href: "#transform" },
+    { title: "Copy without the load", items: [
+      { icon: "flow", name: "Full and incremental sync", line: "Scheduled copies from a read replica, with a row check after every run", href: "#connect" },
+      { icon: "refresh", name: "Real-time sync", line: "Changes stream in through PostgreSQL logical replication", href: "#realtime" },
     ] },
-    { title: "Find and share answers", items: [
-      { icon: "table", name: "Data views", line: "Grid, board, gallery and pivot views over any table", href: "#explore" },
-      { icon: "code", name: "SQL editor and catalog", line: "Query anything and see what each column holds", href: "#explore" },
-      { icon: "dashboard", name: "Dashboards and apps", line: "Visuals, DAX measures and published apps", href: "#report" },
+    { title: "Protect and query", items: [
+      { icon: "shield", name: "Personal data masking", line: "Found and masked before anything is stored", href: "#protect" },
+      { icon: "code", name: "SQL editor", line: "Fast queries on a columnar copy, with saved queries and charts", href: "#query" },
     ] },
     { title: "Stay in control", items: [
-      { icon: "check", name: "Data checks", line: "Row counts and model checks on every run", href: "#platform" },
+      { icon: "bell", name: "Freshness alerts", line: "Slack or Teams when a sync fails or data goes stale", href: "#platform" },
       { icon: "people", name: "Roles and audit", line: "Enforced on the server, recorded and exportable", href: "#platform" },
-      { icon: "book", name: "Standard formats", line: "Build files shaped like dbt's, plus lineage events", href: "#platform" },
+      { icon: "upload", name: "Exports", line: "CSV or Parquet, downloaded or sent to S3 on a schedule", href: "#platform" },
     ] },
   ] },
-  { label: "Solutions", groups: [
-    { title: "By industry", items: [
-      { icon: "table", name: "Retail and ecommerce", line: "Orders, customers and stock in one set of numbers", href: "#solutions" },
-      { icon: "flow", name: "Manufacturing and logistics", line: "Follow production and shipments as they change", href: "#solutions" },
-      { icon: "chart", name: "Financial services", line: "Reporting with row access rules and an audit trail", href: "#solutions" },
-    ] },
-    { title: "More industries", items: [
-      { icon: "shield", name: "Healthcare operations", line: "Mask personal data before it's stored", href: "#solutions" },
-      { icon: "code", name: "Software and technology", line: "Product and billing data without one-off reports", href: "#solutions" },
-      { icon: "people", name: "Professional services", line: "Projects, clients and hours on shared dashboards", href: "#solutions" },
-    ] },
-  ], aside: { title: "Not sure if it fits?", body: "Tell us about your data and your team, and we'll help you decide.", cta: "Talk to sales", href: "/sales" } },
   { label: "Security", groups: [{ title: "How your data is protected", items: [
     { icon: "plug", name: "Read-only sources", line: "No session can write back to your database", href: "#security" },
     { icon: "shield", name: "Masking before storage", line: "Originals never reach the warehouse disk", href: "#protect" },
@@ -61,18 +47,17 @@ const MENUS: Menu[] = [
     { icon: "key", name: "Encrypted passwords", line: "Connection passwords are encrypted at rest", href: "#security" },
   ] }], aside: { title: "Every layer, explained", body: "See how read-only sources, masking, the sandbox and roles work together.", cta: "See the security layers", href: "#security" } },
   { label: "Resources", groups: [{ title: "Get started and compare", items: [
-    { icon: "flow", name: "How it works", line: "From connecting a source to sharing a report", href: "#how" },
+    { icon: "flow", name: "How it works", line: "From connecting a replica to your first query", href: "#how" },
     { icon: "table", name: "Compare", line: "What it replaces, and when it isn't a good fit", href: "#compare" },
     { icon: "clock", name: "Speed", line: "Measured results with the sample company", href: "#speed" },
   ] }], aside: { title: "Read the docs", body: "See how each part of Basalt works, step by step.", cta: "Open the docs", href: "/docs" } },
 ];
 const SOLUTIONS: [IconName, string, string, string][] = [
-  ["people", "Founders and operators", "Get trusted numbers without hiring a data team", "Dashboards for revenue and operations, one agreed definition for each metric, and a sample company to learn on."],
-  ["code", "Developers", "Stop writing one-off reports against production", "A read-only copy for analytics, with SQL, Python and dbt-style models where you need them."],
-  ["chart", "Analysts", "Model, explore and publish from one workspace", "Saved views, a catalog of every column, data checks on each build, and dashboards you can click through."],
-  ["shield", "Security and compliance", "Control who sees which data", "Personal data masked before storage, row and table access rules, and an audit log you can export."],
+  ["code", "CTOs and founding engineers", "Stop running analytics against production", "A masked, columnar copy of your PostgreSQL database on one server, kept fresh in seconds."],
+  ["chart", "Analysts", "Query everything without waiting on engineering", "Plain SQL over every synced table, with saved queries, charts and CSV or Parquet exports."],
+  ["shield", "Security and compliance", "Keep customer data out of analysts' hands", "Personal data masked before storage, row and table access rules, and an audit log you can export."],
 ];
-const LOGOS: [BrandName | null, string, boolean][] = [["postgres", "PostgreSQL", true], ["mysql", "MySQL", true], ["mariadb", "MariaDB", true], ["parquet", "Parquet", true], ["json", "JSON", true], ["csv", "CSV", true], ["excel", "Excel", true], ["xml", "XML", true], ["s3", "Amazon S3", true], ["gcs", "Google Cloud", true], ["azure", "Azure Blob Storage", true], ["snowflake", "Snowflake", true], ["bigquery", "BigQuery", true], ["mongodb", "MongoDB", true], ["clickhouse", "ClickHouse", true], ["stripe", "Stripe", true], ["shopify", "Shopify", true]];
+const LOGOS: [BrandName, string][] = [["rds", "Amazon RDS"], ["aurora", "Aurora"], ["cloudsql", "Cloud SQL"], ["supabase", "Supabase"], ["postgres", "Self-hosted PostgreSQL"]];
 
 /* ---- small parts ---- */
 function Tag({ icon, label, dark }: { icon: IconName; label: string; dark?: boolean }) {
@@ -94,33 +79,24 @@ function ProtectProof() {
   return <div className="lp-proof flush"><table className="lp-mini"><thead><tr><th>Column</th><th>Rule</th><th>What gets stored</th></tr></thead><tbody>{rows.map(([a, b, c, t]) => <tr key={a}><td><code>{a}</code></td><td>{b}</td><td>{t ? <mark>{c}</mark> : <span className="faded">{c}</span>}</td></tr>)}
     <tr><td><code>alt_phone</code></td><td colSpan={2}><Pill tone="warn">Held back until a rule is chosen</Pill></td></tr></tbody></table></div>;
 }
-function TransformProof() {
-  return <div className="lp-proof"><div className="lp-kinds"><span className="on">Python</span><span>SQL</span><span>No-code steps</span></div>
-    <pre>{`def transform(tables):
-    rows = tables["kitchen_performance"]
-    return [
-        {"kitchen": r["kitchen"],
-         "busy": r["orders"] > 20000}
-        for r in rows
-    ]`}</pre>
-    <div className="lp-line"><Icon name="check" size={15} /><span>Built in dependency order</span><Pill tone="good">Checks passed</Pill></div></div>;
+function RealtimeProof() {
+  return <div className="lp-proof"><div className="lp-proof-head"><span><b>Real-time sync</b><small>Logical replication, through the basalt-cdc worker</small></span><span className="lp-live"><Pill tone="good">Streaming</Pill></span></div>
+    {[["Last check-in", "4 seconds ago"], ["Changes applied", "1,284,906"], ["Masked on the way in", "email, phone, full_name"]].map(([a, b]) => <div className="lp-line" key={a}><Icon name="check" size={15} /><span>{a}</span><Pill tone="blue">{b}</Pill></div>)}</div>;
 }
-function ExploreProof() {
-  const rows: [string, string, string, "good" | "warn"][] = [["Williamsburg", "Lunch", "$11.21", "good"], ["East Austin", "Dinner", "$7.04", "good"], ["River North", "Lunch", "$6.21", "warn"]];
-  return <div className="lp-proof flush"><div className="lp-chips"><span>Kitchen <b>Any</b></span><span>Meal <b>Any</b></span><span>Status <b>Any</b></span></div><table className="lp-mini"><thead><tr><th>Kitchen</th><th>Meal</th><th className="r">Amount</th><th>Status</th></tr></thead><tbody>{rows.map(([a, b, c, t]) => <tr key={a}><td>{a}</td><td>{b}</td><td className="r">{c}</td><td><Pill tone={t}>{t === "good" ? "Delivered" : "Pending"}</Pill></td></tr>)}</tbody></table></div>;
-}
-function ReportProof() {
-  const bars = [34, 48, 44, 62, 58, 76, 88, 96];
-  return <div className="lp-proof"><div className="lp-proof-head"><span><b>Revenue by month</b><small>Click a bar and the whole page follows</small></span></div>
-    <svg viewBox="0 0 420 150" className="lp-bars" aria-hidden="true">{[30, 70, 110].map((y) => <line key={y} x1="0" x2="420" y1={y} y2={y} />)}{bars.map((h, i) => <rect key={i} x={10 + i * 51} y={148 - h * 1.4} width="34" height={h * 1.4} rx="3" className={i === bars.length - 1 ? "hi" : ""} />)}</svg></div>;
+function QueryProof() {
+  return <div className="lp-proof"><pre>{`SELECT date_trunc('month', paid_at) AS month,
+       sum(amount) AS revenue
+FROM raw_app.payments
+WHERE status = 'paid'
+GROUP BY 1 ORDER BY 1;`}</pre>
+    <div className="lp-line"><Icon name="check" size={15} /><span>24 rows from 1.2 million</span><Pill tone="good">38 ms</Pill></div></div>;
 }
 
 const STEPS: { id: string; nav: string; title: string; muted: string; body: string; proof: () => ReactNode }[] = [
-  { id: "connect", nav: "Connect a source", title: "Connect your database.", muted: "Read-only, always", body: "Add a database with a read-only login, connect cloud storage on AWS, Azure or Google Cloud, or upload a file. Basalt opens every session as read-only, warns you if the login can write, and can follow PostgreSQL changes as they happen.", proof: ConnectProof },
-  { id: "protect", nav: "Protect personal data", title: "Choose what gets stored.", muted: "Originals stay at the source", body: "Basalt scans column names and sampled values for personal data. Rules run before anything is written to disk, and a new personal data column is held back until someone chooses a rule.", proof: ProtectProof },
-  { id: "transform", nav: "Transform", title: "Clean and join it.", muted: "With or without code", body: "Write SQL or Python, use dbt-style models, or prepare data in a no-code editor. Models run in dependency order, data checks report anything wrong, and lineage shows what feeds what.", proof: TransformProof },
-  { id: "explore", nav: "Explore", title: "Find the answer.", muted: "Like a spreadsheet", body: "Edit data together in bases, or save grid, board, gallery and pivot views over any table. When you need more, the SQL editor has autocomplete, history and query plans, and the catalog shows what each column holds.", proof: ExploreProof },
-  { id: "report", nav: "Report", title: "Share the numbers.", muted: "Everyone reads the same ones", body: "Build dashboards with slicers, cross-filtering and DAX measures, then publish them as apps. A shared semantic model keeps revenue meaning the same thing on every page, and live dashboards refresh when data changes.", proof: ReportProof },
+  { id: "connect", nav: "Connect a replica", title: "Connect your PostgreSQL.", muted: "Read-only, always", body: "Point Basalt at a read replica on RDS, Aurora, Cloud SQL, Supabase or your own server, with the server certificate verified. Every session is read-only, and Basalt warns you if the login can write.", proof: ConnectProof },
+  { id: "protect", nav: "Mask personal data", title: "Choose what gets stored.", muted: "Originals stay at the source", body: "Basalt scans column names, sampled values and JSON fields for personal data. Rules run before anything is written to disk, and a new personal data column is held back until someone chooses a rule.", proof: ProtectProof },
+  { id: "realtime", nav: "Stream changes", title: "Keep it fresh in seconds.", muted: "No extra load on production", body: "Turn on real-time sync and a small Rust worker follows PostgreSQL's replication log. Inserts, updates and deletes arrive masked, the same way a full sync would store them.", proof: RealtimeProof },
+  { id: "query", nav: "Query", title: "Ask anything in SQL.", muted: "On a columnar copy", body: "The SQL editor runs on DuckDB, so totals over millions of rows come back in milliseconds. Save queries, chart the results, and export CSV or Parquet.", proof: QueryProof },
 ];
 
 function Flow() {
@@ -218,18 +194,17 @@ export function Nav({ base = "" }: { base?: string }) {
 }
 
 const CARDS: { title: string; body: string; proof: ReactNode }[] = [
-  { title: "Three ways to transform", body: "Analysts use no-code steps, engineers write SQL, and admins add Python when a job needs it. All three share one dependency graph.", proof: <div className="lp-list">{[["mart_customer_value", "No-code steps"], ["dim_customers", "SQL"], ["customer_segments", "Python"]].map(([a, b]) => <div key={a}><code>{a}</code><Pill tone="blue">{b}</Pill></div>)}</div> },
-  { title: "A check after every run", body: "Row counts are compared after each sync. Models can require unique, filled and allowed values, and any failure shows on the run.", proof: <div className="lp-list">{[["customers", "6,500 rows", "Match", "good"], ["orders", "152,185 rows", "Match", "good"], ["tickets", "22 rows behind", "Review", "warn"]].map(([a, b, c, t]) => <div key={a}><span><code>{a}</code><small>{b}</small></span><Pill tone={t as "good" | "warn"}>{c}</Pill></div>)}</div> },
-  { title: "Who gets in, and what they see", body: "Your identity provider or a second factor at sign-in, limits on how long a session lasts, and roles enforced on the server.", proof: <div className="lp-list">{[["Single sign-on", "OpenID Connect"], ["Two-factor sign-in", "Authenticator apps"], ["Session limits", "Idle and maximum"]].map(([a, b]) => <div key={a}><b>{a}</b><small>{b}</small></div>)}</div> },
-  { title: "An audit trail", body: "Sign-ins, rule changes and access changes are recorded, and you can export them.", proof: <div className="lp-list">{[["Changed personal data rule", "customers.phone"], ["Added member", "as Viewer"], ["Ran sync", "7 tables"]].map(([a, b]) => <div key={a}><b>{a}</b><small>{b}</small></div>)}</div> },
-  { title: "Standard formats", body: "Builds save files shaped like dbt's manifest and run results, and syncs log Airbyte-style messages.", proof: <div className="lp-list">{["manifest.json", "run_results.json", "OpenLineage event"].map((a) => <div key={a}><code>{a}</code><Icon name="check" size={15} /></div>)}</div> },
+  { title: "A check after every run", body: "Row counts are compared with the source after each sync, and anything that doesn't match raises an alert.", proof: <div className="lp-list">{[["customers", "6,500 rows", "Match", "good"], ["orders", "152,185 rows", "Match", "good"], ["tickets", "22 rows behind", "Review", "warn"]].map(([a, b, c, t]) => <div key={a}><span><code>{a}</code><small>{b}</small></span><Pill tone={t as "good" | "warn"}>{c}</Pill></div>)}</div> },
+  { title: "Alerts where you work", body: "A failed sync, stale data or a stopped real-time worker goes to Slack, Teams or email, and clears itself when it recovers.", proof: <div className="lp-list">{[["Sync failed", "orders replica"], ["Data is out of date", "Older than 6 hours"], ["Sync recovered", "orders replica"]].map(([a, b]) => <div key={a}><b>{a}</b><small>{b}</small></div>)}</div> },
+  { title: "Who gets in, and what they see", body: "Your identity provider or a second factor at sign-in, limits on how long a session lasts, and roles and row rules enforced on the server.", proof: <div className="lp-list">{[["Single sign-on", "OpenID Connect"], ["Two-factor sign-in", "Authenticator apps"], ["Row rules", "Per viewer"]].map(([a, b]) => <div key={a}><b>{a}</b><small>{b}</small></div>)}</div> },
+  { title: "An audit trail", body: "Sign-ins, rule changes, exports and access changes are recorded, and you can export them.", proof: <div className="lp-list">{[["Changed personal data rule", "customers.phone"], ["Added member", "as Viewer"], ["Downloaded", "raw_app.orders"]].map(([a, b]) => <div key={a}><b>{a}</b><small>{b}</small></div>)}</div> },
 ];
 const SIGNALS: [IconName, string, string][] = [["key", "Encrypted secrets", "AES-256-GCM at rest"], ["people", "Two-factor sign-in", "Required by your admin if you choose"]];
-const JOBS: [string, string, string][] = [["Copy data out of your databases", "Airbyte, Fivetran", "Pipelines and connectors"], ["Clean and join it", "dbt, Power Query", "Models and query editor"], ["Store it and query it", "Snowflake, Databricks SQL", "DuckDB warehouse and SQL editor"], ["Edit it like a spreadsheet", "Airtable", "Bases and data views"], ["Report on it", "Power BI, Metabase", "Semantic model, dashboards and apps"]];
-const STATS: [string, string][] = [["2.1 s", "To sync and mask the sample company"], ["222,740", "Rows copied in that sync"], ["0.2 s", "To build 13 models and run their checks"], ["144 ms", "Typical delay for a PostgreSQL change to be queryable, at 10,000 changes a second"]];
+const JOBS: [string, string, string][] = [["Copy data out of PostgreSQL", "Fivetran, Airbyte", "Full, incremental and real-time sync"], ["Hide personal data from analysts", "Custom scripts, views", "Masking before storage"], ["Store it and query it", "Snowflake, BigQuery", "DuckDB on the same server"], ["Know when data is wrong", "Monte Carlo, cron jobs", "Row checks and freshness alerts"]];
+const STATS: [string, string][] = [["2.1 s", "To sync and mask the sample company"], ["222,740", "Rows copied in that sync"], ["144 ms", "Typical delay for a PostgreSQL change to be queryable, at 10,000 changes a second"]];
 const FOOT: [string, [string, string][]][] = [
-  ["Product", [["Pipelines", "#connect"], ["Personal data", "#protect"], ["Transformations", "#transform"], ["Data views", "#explore"], ["Dashboards", "#report"]]],
-  ["Company", [["Solutions", "#solutions"], ["Connectors", "#connectors"], ["Security", "#security"], ["Compare", "#compare"]]],
+  ["Product", [["Sync", "#connect"], ["Personal data", "#protect"], ["Real-time", "#realtime"], ["SQL editor", "#query"]]],
+  ["Company", [["Who it's for", "#solutions"], ["Security", "#security"], ["Compare", "#compare"]]],
   ["Get started", [["How it works", "#how"], ["Docs", "/docs"], ["Talk to sales", "/sales"], ["Sign in", "/login"]]],
   ["Legal", [["Terms of service", "/terms"], ["Privacy policy", "/privacy"]]],
 ];
@@ -241,39 +216,39 @@ export default function Landing() {
       <section className="lp-hero">
         <div className="lp-contour" aria-hidden="true"><ContourField /></div>
         <div className="lp-wrap lp-hero-in">
-          <m.a {...settle(0)} className="lp-new lp-settle" href="#connect"><span>New</span>Real-time data<Icon name="chevRight" size={14} /></m.a>
-          <m.h1 {...settle(0.04)} className="lp-settle">Report on your databases, with personal data masked first</m.h1>
-          <m.p {...settle(0.1)} className="lp-settle">Basalt copies data from your databases, masks personal data before it&apos;s stored, and gives your team transformations, editable bases, SQL, dashboards and apps.</m.p>
+          <m.a {...settle(0)} className="lp-new lp-settle" href="#realtime"><span>New</span>Real-time sync<Icon name="chevRight" size={14} /></m.a>
+          <m.h1 {...settle(0.04)} className="lp-settle">Zero-impact PostgreSQL analytics, with personal data masked first</m.h1>
+          <m.p {...settle(0.1)} className="lp-settle">Basalt copies your PostgreSQL database to a fast columnar warehouse on one server, masks personal data before it&apos;s stored, and keeps it fresh in seconds. Your production database never feels it.</m.p>
           <m.div {...settle(0.16)} className="lp-cta lp-settle"><MLink {...PRESS} className="lp-btn pri" href="/sales">Talk to sales</MLink><m.a {...PRESS} className="lp-btn sec" href="#how">See how it works</m.a></m.div>
         </div>
-        <div className="lp-wrap"><m.div {...settle(0.24)} className="lp-frame lp-settle"><HeroIso /><ol className="lp-stages">{[["db", "Your databases", "Read-only"], ["shield", "Masking", "Before storage"], ["flow", "Warehouse", "Columnar and fast"], ["model", "Transformations", "SQL, Python, no-code"], ["chart", "Dashboards", "For the whole team"]].map(([ic, l, d]) => <li key={l}><Icon name={ic as IconName} size={20} /><span>{l}<small>{d}</small></span></li>)}</ol></m.div></div>
+        <div className="lp-wrap"><m.div {...settle(0.24)} className="lp-frame lp-settle"><HeroIso /><ol className="lp-stages">{[["db", "Your PostgreSQL", "Read-only replica"], ["shield", "Masking", "Before storage"], ["flow", "Warehouse", "DuckDB, columnar"], ["code", "SQL", "For your whole team"]].map(([ic, l, d]) => <li key={l}><Icon name={ic as IconName} size={20} /><span>{l}<small>{d}</small></span></li>)}</ol></m.div></div>
       </section>
 
       <section className="lp-logos" id="connectors">
         <div className="lp-wrap"><div className="lp-rails">
-          <p>Reads from your databases, cloud storage and files</p>
-          <ul>{LOGOS.map(([l, n, live]) => <m.li key={n} className={live ? "" : "planned"} whileTap="press"><m.span className="lp-logo-in" variants={LIFT}>{l ? <Logo name={l} size={24} /> : <Icon name="file" size={24} />}<span>{n}</span></m.span>{!live && <small>Planned</small>}</m.li>)}<li className="more"><MLink {...PRESS} href="/docs">More connectors</MLink></li></ul>
+          <p>Reads from PostgreSQL wherever it runs</p>
+          <ul>{LOGOS.map(([l, n]) => <m.li key={n} whileTap="press"><m.span className="lp-logo-in" variants={LIFT}><Logo name={l} size={24} /><span>{n}</span></m.span></m.li>)}</ul>
         </div></div>
       </section>
 
       <section className="lp-sec" id="how"><div className="lp-wrap"><div className="lp-rails lp-pad">
-        <Head tag={{ icon: "flow", label: "How it works" }} title="From raw tables to the report your CEO reads." muted="In one workspace" />
+        <Head tag={{ icon: "flow", label: "How it works" }} title="From a production replica to a masked, queryable copy." muted="On one server" />
         <Flow />
       </div></div></section>
 
       <section className="lp-sec tint" id="platform"><div className="lp-wrap"><div className="lp-rails lp-pad">
-        <Head tag={{ icon: "settings", label: "Platform" }} title="Every run checked, every access change recorded." muted="With the controls enterprises ask for" />
+        <Head tag={{ icon: "settings", label: "Platform" }} title="Every run checked, every access change recorded." muted="The controls you'd otherwise build yourself" />
         <ul className="lp-bento">{CARDS.map((c) => <li key={c.title}><div><h3>{c.title}</h3><p>{c.body}</p></div><div className="lp-card-proof">{c.proof}</div></li>)}</ul>
       </div></div></section>
 
       <section className="lp-sec" id="solutions"><div className="lp-wrap"><div className="lp-rails lp-pad">
-        <Head tag={{ icon: "people", label: "Solutions" }} title="Founders, developers, analysts and security in one workspace." muted="Each team gets what it needs" />
+        <Head tag={{ icon: "people", label: "Who it's for" }} title="Built for 10 to 50 person companies on PostgreSQL." muted="Without a data team" />
         <ul className="lp-solutions">{SOLUTIONS.map(([ic, a, b, c]) => <li key={a}><span className="ic"><Icon name={ic} size={20} /></span><h3>{a}</h3><b>{b}</b><p>{c}</p></li>)}</ul>
       </div></div></section>
 
       <section className="lp-dark" id="security"><div className="lp-wrap"><div className="lp-rails">
         <div className="lp-secure">
-          <div><Tag icon="shield" label="Security" dark /><h2>Careful at every layer. <span>Because it&apos;s your data</span></h2><p>Every layer assumes the one before it could fail. Sources can&apos;t be written to, originals never reach the warehouse, and SQL can&apos;t leave the sandbox. Python models run as real code, so only admins can change them.</p></div>
+          <div><Tag icon="shield" label="Security" dark /><h2>Careful at every layer. <span>Because it&apos;s your customers&apos; data</span></h2><p>Every layer assumes the one before it could fail. Sources can&apos;t be written to, originals never reach the warehouse, and SQL can&apos;t leave the sandbox.</p></div>
           <div className="lp-sec-art"><div className="lp-drift"><SecurityIso /></div><ul className="lp-sec-list">{[["Read-only sources", "No session can write back"], ["Masking", "Originals never reach the disk"], ["Sandboxed warehouse", "SQL can't read files or the network"], ["Roles and audit", "Checked on every API call"]].map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ul></div>
         </div>
         <ul className="lp-signals">{SIGNALS.map(([ic, a, b]) => <li key={a}><Icon name={ic} size={20} /><b>{a}</b><span>{b}</span></li>)}</ul>
@@ -290,28 +265,27 @@ export default function Landing() {
       </div></div></section>
 
       <section className="lp-sec tint" id="compare"><div className="lp-wrap"><div className="lp-rails lp-pad">
-        <Head tag={{ icon: "table", label: "Compare" }} title="Five subscriptions, or one workspace." muted="It covers the core of each job" />
+        <Head tag={{ icon: "table", label: "Compare" }} title="An ETL tool, a warehouse and masking scripts, or one server." muted="For a fraction of the bill" />
         <div className="lp-table"><table><thead><tr><th>The job</th><th>Usually done with</th><th>In Basalt</th></tr></thead><tbody>{JOBS.map(([a, b, c]) => <tr key={a}><td data-l="The job">{a}</td><td data-l="Usually done with">{b}</td><td data-l="In Basalt"><b>{c}</b></td></tr>)}</tbody></table></div>
         <div className="lp-fit">
-          <div><h3>A good fit</h3><ul><li><Icon name="check" />Your data lives in PostgreSQL, MySQL, MariaDB, cloud storage or files</li><li><Icon name="check" />You want one tool with one set of permissions, not five</li><li><Icon name="check" />Personal data has to be masked before it&apos;s stored</li></ul></div>
-          <div><h3>Not a good fit yet</h3><ul><li><Icon name="x" />Data too large for one warehouse</li><li><Icon name="x" />You need live sync from Kafka or MySQL</li><li><Icon name="x" />Many teams write heavily at the same time</li></ul></div>
+          <div><h3>A good fit</h3><ul><li><Icon name="check" />Your product runs on PostgreSQL</li><li><Icon name="check" />Heavy queries are slowing down production, or you&apos;re afraid they will</li><li><Icon name="check" />Personal data has to be masked before analysts see it</li></ul></div>
+          <div><h3>Not a good fit yet</h3><ul><li><Icon name="x" />Your data lives in MySQL, MongoDB or SaaS tools</li><li><Icon name="x" />Data too large for one server</li><li><Icon name="x" />You need dashboards for the whole company, not SQL</li></ul></div>
         </div>
       </div></div></section>
 
       <section className="lp-sec closing" id="start"><div className="lp-wrap"><div className="lp-rails lp-pad lp-close">
-        <h2>See Basalt with your own data. <span>Bring one database and one report</span></h2>
+        <h2>See Basalt on your own replica. <span>Connected in an afternoon</span></h2>
         <div>
-          <p>Tell us what you use today, and we&apos;ll show you how it would look in Basalt and whether it fits your team.</p>
+          <p>Tell us about your database, and we&apos;ll help you connect a staging or production replica and run your first queries.</p>
           <div className="lp-cta left"><MLink {...PRESS} className="lp-btn pri" href="/sales">Talk to sales</MLink><MLink {...PRESS} className="lp-btn sec" href="/docs">Read the docs</MLink></div>
         </div>
       </div></div></section>
 
       <footer className="lp-foot"><div className="lp-wrap">
-        <div className="lp-foot-top"><div><span className="lp-brand"><Mark size={28} />Basalt</span><p>Data sync, transformations, bases, dashboards and apps for companies.</p></div>
+        <div className="lp-foot-top"><div><span className="lp-brand"><Mark size={28} />Basalt</span><p>Zero-impact PostgreSQL analytics with automatic personal data masking.</p></div>
           <nav aria-label="Footer">{FOOT.map(([h, links]) => <div key={h}><h3>{h}</h3><ul>{links.map(([l, href]) => <li key={l}>{href.startsWith("/") ? <MLink {...PRESS} href={href}>{l}</MLink> : <m.a {...PRESS} href={href}>{l}</m.a>}</li>)}</ul></div>)}</nav></div>
         <div className="lp-foot-end"><small>&copy; {new Date().getFullYear()} Basalt. Product names and logos belong to their owners and don&apos;t imply endorsement.</small><m.a {...PRESS} href="#top" onClick={(e) => { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }}>Back to top</m.a></div>
       </div></footer>
     </div></Motion>
   );
 }
-

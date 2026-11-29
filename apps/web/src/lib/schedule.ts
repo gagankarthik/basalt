@@ -19,9 +19,3 @@ export function hoursStale(runs: Run[], pipeline: string, now: number) {
   return good ? (now - Date.parse(good.startedAt)) / 3600000 : null;
 }
 
-/** A model and everything built from it, so one change can be carried all the way through. */
-export function withDownstream<T extends { name: string; refs: string[] }>(models: T[], start: string) {
-  const out = new Set([start]);
-  for (let grew = true; grew;) { grew = false; for (const m of models) if (!out.has(m.name) && m.refs.some((r) => out.has(r))) { out.add(m.name); grew = true; } }
-  return out;
-}

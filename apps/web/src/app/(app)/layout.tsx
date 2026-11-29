@@ -5,23 +5,15 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { Icon, Mark, type IconName } from "@/components/icons";
 import { ALL_NAV, NAV, parentOf, SECTIONS, sectionOf } from "@/components/nav";
 import { AccountMenu, Btn, ConnectionStatus, ErrorState, Modal, NoResults, Pop, Sk, Toasts } from "@/components/ui";
-import { call, loadThemePref, requestNew, setThemePref, useApp, useIsDark, useNet, useTables, useThemeChoice, when, type ThemeChoice } from "@/lib/client";
+import { call, loadThemePref, requestNew, setThemePref, useApp, useIsDark, useNet, useThemeChoice, when, type ThemeChoice } from "@/lib/client";
 
 const ALL: [string, string, IconName][] = [...new Map([...ALL_NAV, ...SECTIONS.flatMap((s) => s.pages)].map((n): [string, [string, string, IconName]] => [n.href, [n.href, n.label, n.icon]])).values(), ["/docs", "Docs", "book"]];
-// Workspaces saved before the default changed hold the old colour without anyone having chosen it
+// Workspaces saved before the default changed hold the old colour without anyone having chosen it
 const OLD_DEFAULT = "#1457d2";
 const THEMES: [ThemeChoice, string, IconName][] = [["light", "Light", "sun"], ["dark", "Dark", "moon"], ["system", "Match device", "settings"]];
 const NEW_ITEMS: { kind: string; href: string; label: string; note: string; icon: IconName; admin?: boolean }[] = [
-  { kind: "connection", href: "/connections", label: "Connection", note: "Sync a database or cloud storage", icon: "plug" },
-  { kind: "import", href: "/connections", label: "File import", note: "Load CSV, Excel, JSON, Parquet or XML", icon: "upload" },
-  { kind: "model", href: "/models", label: "Transformation", note: "Build a table with SQL, Python or steps", icon: "model" },
-  { kind: "base", href: "/bases", label: "Base", note: "Tables your team edits together", icon: "base" },
-  { kind: "query", href: "/sql", label: "Query", note: "Write SQL against your data", icon: "code" },
-  { kind: "notebook", href: "/notebooks", label: "Notebook", note: "Mix SQL, Python and notes, and run them on a schedule", icon: "notebook" },
-  { kind: "view", href: "/explore", label: "Data view", note: "Save a filtered look at a table", icon: "table" },
-  { kind: "dashboard", href: "/dashboards", label: "Dashboard", note: "Charts and numbers to share", icon: "dashboard" },
-  { kind: "app", href: "/apps", label: "App", note: "Package dashboards for readers", icon: "apps" },
-  { kind: "metric", href: "/metrics", label: "Metric", note: "Define a number once and reuse it", icon: "metric" },
+  { kind: "connection", href: "/connections", label: "Connection", note: "Sync a PostgreSQL database", icon: "plug" },
+  { kind: "query", href: "/sql", label: "Query", note: "Write SQL against your masked data", icon: "code" },
   { kind: "member", href: "/members", label: "Member", note: "Invite someone to this workspace", icon: "people", admin: true },
 ];
 
@@ -66,9 +58,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // recents stay in this browser; they're a convenience and nothing depends on them
   useEffect(() => {
     if (!config || path === "/home") return;
-    const dash = path.startsWith("/dashboards/") && config.dashboards.find((d) => path.endsWith(`/${d.id}`));
     const nav = ALL.find(([h]) => h === path);
-    const item = dash ? { href: path, label: dash.name, icon: "dashboard" } : nav ? { href: nav[0], label: nav[1], icon: nav[2] } : null;
+    const item = nav ? { href: nav[0], label: nav[1], icon: nav[2] } : null;
     if (!item) return;
     try { const old = JSON.parse(localStorage.getItem("basalt-recents") ?? "[]") as { href: string }[]; localStorage.setItem("basalt-recents", JSON.stringify([item, ...old.filter((x) => x.href !== item.href)].slice(0, 8))); } catch { /* storage may be blocked */ }
   }, [path, config]);
@@ -89,7 +80,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <header className="topbar">
         <Btn className="tb-menu" icon="sidebar" variant="ghost" aria-label="Open navigation" aria-expanded={open} onClick={toggleSide} />
                 <Link href="/home" className="brand"><Mark size={24} /><span>Basalt</span></Link>
-        <button className="tb-search" aria-label="Search" onClick={() => setPalette(true)}><Icon name="search" /><span>Search tables, views and models</span><kbd>Ctrl K</kbd></button>
+        <button className="tb-search" aria-label="Search" onClick={() => setPalette(true)}><Icon name="search" /><span>Search pages, pipelines and queries</span><kbd>Ctrl K</kbd></button>
         <div className="tb-end">
           <Link href="/docs" className="btn ghost tb-docs" aria-label="Docs"><Icon name="book" /><span className="tb-label">Docs</span></Link>
           <Bell />
@@ -141,27 +132,24 @@ function Bell() {
 }
 
 function Palette({ onClose, go }: { onClose: () => void; go: (href: string) => void }) {
-  const config = useApp((s) => s.config)!, tables = useTables();
+  const config = useApp((s) => s.config)!;
   const [q, setQ] = useState(""), [i, setI] = useState(0);
   const items = useMemo(() => {
     const all: [string, string, IconName][] = [
       ...ALL.map(([h, l, ic]): [string, string, IconName] => [h, l, ic]),
-      ...config.dashboards.map((d): [string, string, IconName] => [`/dashboards/${d.id}`, `Dashboard: ${d.name}`, "chart"]),
-      ...config.views.map((v): [string, string, IconName] => [`/explore?view=${v.id}`, `View: ${v.name}`, "table"]),
-      ...config.models.map((m): [string, string, IconName] => [`/models?m=${m.id}`, `Model: ${m.name}`, "model"]),
       ...config.pipelines.map((p): [string, string, IconName] => [`/pipelines?p=${p.id}`, `Pipeline: ${p.name}`, "flow"]),
-      ...(tables ?? []).map((t): [string, string, IconName] => [`/catalog?t=${encodeURIComponent(t.full)}`, `Table: ${t.full}`, "catalog"]),
+      ...config.queries.map((x): [string, string, IconName] => ["/sql", `Saved query: ${x.name}`, "code"]),
     ];
     const n = q.toLowerCase();
     return all.filter((x) => x[1].toLowerCase().includes(n)).slice(0, 40);
-  }, [q, config, tables]);
+  }, [q, config]);
   return (
     <>
       <div style={{ position: "fixed", inset: 0, zIndex: 65, background: "rgba(10,22,26,.35)" }} onClick={onClose} />
       <div className="palette" role="dialog" aria-label="Search">
-        <input autoFocus placeholder="Search pages, dashboards, tables and models" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setI(0); }}
+        <input autoFocus placeholder="Search pages, pipelines and saved queries" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setI(0); }}
           onKeyDown={(e) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowDown") { e.preventDefault(); setI(Math.min(i + 1, items.length - 1)); } if (e.key === "ArrowUp") { e.preventDefault(); setI(Math.max(i - 1, 0)); } if (e.key === "Enter" && items[i]) go(items[i][0]); }} />
-        <ul>{items.map((x, k) => <li key={x[0]}><button className={k === i ? "on" : ""} onClick={() => go(x[0])}><Icon name={x[2]} />{x[1]}</button></li>)}{!items.length && <li><NoResults what="pages or tables" /></li>}</ul>
+        <ul>{items.map((x, k) => <li key={x[0]}><button className={k === i ? "on" : ""} onClick={() => go(x[0])}><Icon name={x[2]} />{x[1]}</button></li>)}{!items.length && <li><NoResults what="pages" /></li>}</ul>
       </div>
     </>
   );

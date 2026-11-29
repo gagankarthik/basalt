@@ -8,7 +8,7 @@ import { call, useApp, when, useNewHandler } from "@/lib/client";
 import type { AuditEntry, Member, RlsRule, Role } from "@/lib/types";
 
 const ROLES: [Role, string][] = [["admin", "Admin"], ["editor", "Editor"], ["viewer", "Viewer"]];
-const ABOUT: [string, string][] = [["Admin", "Everything, including members and removing connections"], ["Editor", "Connections, pipelines, models, dashboards and any SQL"], ["Viewer", "Dashboards, data views and read-only SQL"]];
+const ABOUT: [string, string][] = [["Admin", "Everything, including members and removing connections"], ["Editor", "Connections, pipelines, personal data rules, exports and any SQL"], ["Viewer", "Read-only SQL on masked data"]];
 
 type Sso = { enabled: boolean; name: string; issuer: string; clientId: string; publicUrl: string; defaultRole: Role; allowedDomain: string; enforce: boolean; trustEmails?: boolean; hasSecret: boolean };
 type Admin = { members: Member[]; audit: AuditEntry[]; rls: RlsRule[]; sso: Sso; security: { requireMfa: boolean; idleMinutes: number; maxHours: number } };
@@ -18,7 +18,7 @@ function RowAccess({ members, saved, onSave }: { members: Member[]; saved: RlsRu
   const [rules, setRules] = useState(saved);
   const up = (id: string, p: Partial<RlsRule>) => setRules(rules.map((r) => (r.id === id ? { ...r, ...p } : r)));
   return <section style={{ display: "grid", gap: 12 }}>
-    <div><h2>Limit which rows a viewer can see</h2><p className="muted small" style={{ marginTop: 4 }}>A viewer with a rule only sees matching rows in dashboards, data views, exports and SQL. Tables without the field are hidden from them. Viewers without a rule see everything. Rules don&apos;t apply to editors and admins, because they can change models and data.</p></div>
+    <div><h2>Limit which rows a viewer can see</h2><p className="muted small" style={{ marginTop: 4 }}>A viewer with a rule only sees matching rows in SQL. Tables without the field are hidden from them. Viewers without a rule see everything. Rules don&apos;t apply to editors and admins, because they can change data.</p></div>
     {!viewers.length && <div className="banner info"><Icon name="info" />Add a member with the Viewer role to create a rule.</div>}
     {rules.map((r) => <div key={r.id} className="rule-row">
       <Sel aria-label="Viewer" options={[["", "Choose a viewer"], ...viewers.map((m): [string, string] => [m.id, m.name])]} value={r.userId} onChange={(v) => up(r.id, { userId: v })} />
@@ -64,7 +64,7 @@ export default function Members() {
   return (
     <>
       <PageHead title="Members and audit" >
-        {tab === "Members" && <Pop align="right" width={360} trigger={(_, t) => <Btn icon="info" variant="ghost" aria-label="What each role can do" title="What each role can do" onClick={t} />}><h2 style={{ fontSize: 14, marginBottom: 8 }}>What each role can do</h2><dl className="kv">{ABOUT.map(([a, b]) => <div key={a} style={{ display: "contents" }}><dt>{a}</dt><dd>{b}</dd></div>)}</dl></Pop>}
+        {tab === "Members" && <Pop align="right" width={360} trigger={(_, t) => <Btn icon="people" onClick={t}>Roles</Btn>}><h2 style={{ fontSize: 14, marginBottom: 8 }}>What each role can do</h2><dl className="kv">{ABOUT.map(([a, b]) => <div key={a} style={{ display: "contents" }}><dt>{a}</dt><dd>{b}</dd></div>)}</dl></Pop>}
         {tab === "Members" && <Btn icon="plus" variant="primary" onClick={() => { setF({ name: "", email: "", password: "", role: "viewer" }); setFormErr(""); setTried(false); setAdd(true); }}>Add member</Btn>}
       </PageHead>
       <Tabs tabs={["Members", "Row access", "Single sign-on", "Sign-in rules", "Audit log"]} value={tab} onChange={setTab} />
@@ -76,7 +76,7 @@ export default function Members() {
             filters={[{ id: "role", label: "Role", value: (m) => m.role, options: ROLES.map(([value, label]) => ({ value, label })) }]}
             columns={[
               { id: "name", header: "Name", width: 280, hideable: false, sortValue: (m) => m.name, searchValue: (m) => `${m.name} ${m.email}`, cell: (m) => <span className="person"><Avatar name={m.name} /><span className="stack"><b>{m.name}{m.id === user!.id && <span className="badge" style={{ marginLeft: 6 }}>You</span>}</b><small>{m.email}</small></span></span> },
-              { id: "role", header: "Role", width: 170, sortValue: (m) => m.role, cell: (m) => <Sel aria-label={`Role for ${m.name}`} options={ROLES} value={m.role} onChange={(v) => act({ action: "role", id: m.id, role: v }, `${m.name} is now ${v}`)} /> },
+              { id: "role", header: "Role", width: 170, sortValue: (m) => m.role, cell: (m) => <Sel aria-label={`Role for ${m.name}`} options={ROLES} value={m.role} onChange={(v) => act({ action: "role", id: m.id, role: v }, `${m.name} is now ${ROLES.find(([r]) => r === v)?.[1] ?? v}`)} /> },
               { id: "mfa", header: "Two-factor", width: 130, sortValue: (m) => (m.mfaOn ? 1 : 0), cell: (m) => (m.mfaOn ? <span className="muted">On</span> : <span className="badge warn">Off</span>) },
               { id: "added", header: "Added", width: 180, sortValue: (m) => m.createdAt, cell: (m) => when(m.createdAt) },
               { id: "actions", header: "", width: 260, hideable: false, align: "end", cell: (m) => (m.id !== user!.id ? <span className="row-actions"><Btn variant="ghost" onClick={() => act({ action: "end-sessions", id: m.id }, `${m.name} is signed out`)}>Sign out</Btn>{m.mfaOn && <Btn variant="ghost" onClick={() => act({ action: "mfa-reset", id: m.id }, `Two-factor sign-in reset for ${m.name}`)}>Reset two-factor</Btn>}<Btn icon="trash" variant="ghost" aria-label={`Remove ${m.name}`} onClick={() => setDel(m)} /></span> : null) },
@@ -89,7 +89,7 @@ export default function Members() {
           <p className="small muted">{data.members.filter((m) => m.mfaOn).length} of {data.members.length} members have it on. Requiring it signs out everyone without it, and asks them to set it up when they next sign in with a password. People using single sign-on follow your provider&apos;s rules.</p>
           <label className="check"><input type="checkbox" checked={data.security.requireMfa} onChange={(e) => act({ action: "security", requireMfa: e.target.checked }, e.target.checked ? "Two-factor sign-in is now required" : "Two-factor sign-in is no longer required")} />Require two-factor sign-in for everyone</label>
           <h2 style={{ marginTop: 16 }}>Sessions</h2>
-          <Field label="Sign out after no activity" hint="Counts someone using the page, not a page left open. Leave it off for screens that show a dashboard all day."><Sel options={IDLE_OPTIONS.map(([v, l]): [string, string] => [String(v), l])} value={String(data.security.idleMinutes)} onChange={(v) => act({ action: "security", idleMinutes: Number(v) }, "Session limits saved")} /></Field>
+          <Field label="Sign out after no activity" hint="Counts someone using the page, not a page left open. Leave it off for screens that stay open all day."><Sel options={IDLE_OPTIONS.map(([v, l]): [string, string] => [String(v), l])} value={String(data.security.idleMinutes)} onChange={(v) => act({ action: "security", idleMinutes: Number(v) }, "Session limits saved")} /></Field>
           <Field label="Longest a session can last" hint="Applies to people already signed in."><Sel options={MAX_OPTIONS.map(([v, l]): [string, string] => [String(v), l])} value={String(data.security.maxHours)} onChange={(v) => act({ action: "security", maxHours: Number(v) }, "Session limits saved")} /></Field>
           <div><Btn onClick={() => act({ action: "end-sessions" }, "Everyone else is signed out")}>Sign everyone else out</Btn></div>
         </section>}
@@ -112,7 +112,7 @@ export default function Members() {
         <Field label="Role"><Sel options={ROLES} value={f.role} onChange={(v) => setF({ ...f, role: v })} /></Field>
         {formErr && <div className="banner bad" role="alert">{formErr}</div>}
       </Modal>}
-      {del && <Confirm title={`Remove ${del.name}?`} action="Remove member" body="They lose access straight away. Their dashboards and models stay." onYes={() => act({ action: "remove", id: del.id }, `Removed ${del.name}`)} onClose={() => setDel(null)} />}
+      {del && <Confirm title={`Remove ${del.name}?`} action="Remove member" body="They lose access straight away. Their saved queries stay." onYes={() => act({ action: "remove", id: del.id }, `Removed ${del.name}`)} onClose={() => setDel(null)} />}
     </>
   );
 }

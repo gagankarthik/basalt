@@ -38,12 +38,11 @@ test("the last row for a key in one batch wins, and rows with no key all stay", 
 test("a sync that would silently duplicate or lose rows is refused", () => {
   const dedupe = { mode: "incremental_dedupe" as const, cursor: "at", primaryKey: "k", rules: {} };
   const append = { mode: "incremental_append" as const, rules: {} };
-  assert.equal(syncProblem({ mode: "full_refresh", rules: {} }, [], false), null, "a full copy needs neither");
-  assert.equal(syncProblem(dedupe, ["at", "k"], false), null);
-  assert.match(syncProblem(append, ["a"], false)!, /cursor column/);
-  assert.equal(syncProblem(append, ["a"], true), null, "a connector keeps its own progress");
-  assert.match(syncProblem({ ...append, cursor: "at" }, ["a"], false)!, /held back or left out/);
-  assert.match(syncProblem(dedupe, ["at"], false)!, /primary key/);
-  assert.match(syncProblem({ ...dedupe, rules: { k: "mask" } }, ["at", "k"], false)!, /Replace with a code/);
-  assert.equal(syncProblem({ ...dedupe, rules: { k: "hash" } }, ["at", "k"], false), null);
+  assert.equal(syncProblem({ mode: "full_refresh", rules: {} }, []), null, "a full copy needs neither");
+  assert.equal(syncProblem(dedupe, ["at", "k"]), null);
+  assert.match(syncProblem(append, ["a"])!, /cursor column/);
+  assert.match(syncProblem({ ...append, cursor: "at" }, ["a"])!, /held back or left out/);
+  assert.match(syncProblem(dedupe, ["at"])!, /primary key/);
+  assert.match(syncProblem({ ...dedupe, rules: { k: "mask" } }, ["at", "k"])!, /Replace with a code/);
+  assert.equal(syncProblem({ ...dedupe, rules: { k: "hash" } }, ["at", "k"]), null);
 });

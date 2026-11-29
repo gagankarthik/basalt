@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAX_FUNCTIONS } from "../dax.ts";
-import { MODEL_DAX_FUNCTIONS } from "../semantic.ts";
-import { DAX_REFUSED, TOPICS } from "./content.ts";
+import { TOPICS } from "./content.ts";
 import { parse, plainText, spans } from "./markdown.ts";
 
 test("markdown blocks and inline parts", () => {
@@ -28,7 +26,3 @@ test("public docs say nothing about hosting, and no internal details", () => {
   for (const t of TOPICS) assert.ok(!banned.test(t.body + t.title + t.description) && !/BASALT_/.test(t.body), `${t.slug}: ${banned.exec(t.body)?.[0]}`);
 });
 
-test("the refused list matches the compilers", () => {
-  for (const f of DAX_REFUSED) { assert.ok(!MODEL_DAX_FUNCTIONS.includes(f), f); assert.ok(!DAX_FUNCTIONS.includes(f), f); }
-  for (const f of ["ADDCOLUMNS", "SELECTCOLUMNS", "CROSSFILTER", "CALCULATETABLE", "RELATEDTABLE"]) assert.ok(!DAX_FUNCTIONS.includes(f) && MODEL_DAX_FUNCTIONS.includes(f), f);
-});

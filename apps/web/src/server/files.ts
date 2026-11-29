@@ -1,41 +1,36 @@
 import "server-only";
-import { rotateAudit } from "@/lib/hosted";
 import fs from "node:fs";
 import crypto from "node:crypto";
+import { appDb } from "./appdb";
 import { DATA_DIR, dataPath } from "./engine";
-import { repairSampleMetrics } from "@/lib/onboarding";
 import { defaultConfig } from "./seed";
 import type { AuditEntry, Config, Member, RlsRule, Role, Run, SalesRequest } from "@/lib/types";
 
-export function readJson<T>(file: string, fallback: T): T {
-  try { return JSON.parse(fs.readFileSync(dataPath(file), "utf8")); } catch { return fallback; }
-}
-// write-then-rename so a crash mid-write can't leave a half-written config behind
-export function writeJson(file: string, value: unknown) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const p = dataPath(file), tmp = `${p}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 1));
-  fs.renameSync(tmp, p);
-}
+/** A named piece of app state, stored in app.sqlite. Each read is a fresh copy, so callers can change it before saving. */
+export const readJson = <T>(name: string, fallback: T): T => appDb().getDoc(name, fallback);
+/** Saved in one transaction, so a crash keeps either the old value or the new one. */
+export const writeJson = (name: string, value: unknown) => appDb().setDoc(name, value);
 
-export const getConfig = () => repairSampleMetrics(readJson<Config>("config.json", defaultConfig()));
+export const getConfig = () => readJson<Config>("config.json", defaultConfig());
 export const saveConfig = (c: Config) => writeJson("config.json", c);
 
-export const getRuns = () => readJson<Run[]>("runs.json", []);
-export function saveRun(run: Run) {
-  const runs = getRuns().filter((r) => r.id !== run.id);
-  writeJson("runs.json", [run, ...runs].slice(0, 500));
-}
+export const getRuns = () => appDb().getRuns<Run>();
+export const saveRun = (run: Run) => appDb().saveRun(run);
+/** Changes a run without moving it to the front of the list. */
+export const patchRun = (run: Run) => appDb().patchRun(run);
 export const getStreamState = () => readJson<Record<string, Record<string, string>>>("stream-state.json", {});
 export const saveStreamState = (s: Record<string, Record<string, string>>) => writeJson("stream-state.json", s);
 
 export const AUDIT_ARCHIVE = "audit-archive.jsonl";
-export const getAudit = () => readJson<AuditEntry[]>("audit.json", []);
+export const getAudit = () => appDb().getAudit<AuditEntry>();
 export function audit(actor: string, action: string, detail = "", sensitive = false) {
-  const { recent, archive } = rotateAudit([{ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, detail, sensitive }, ...getAudit()], 5000);
-  // Archived before the shorter list is saved, so a crash between the two can only repeat an entry, never lose one
-  if (archive.length) fs.appendFileSync(dataPath(AUDIT_ARCHIVE), archive.map((a) => JSON.stringify(a)).join("\n") + "\n", { mode: 0o600 });
-  writeJson("audit.json", recent);
+  const db = appDb();
+  db.tx(() => {
+    const { overflow, upTo } = db.addAudit<AuditEntry>({ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, detail, sensitive }, 5000);
+    // Archived before the old entries are dropped, so a crash between the two can only repeat an entry, never lose one
+    if (overflow.length) fs.appendFileSync(dataPath(AUDIT_ARCHIVE), overflow.map((a) => JSON.stringify(a)).join("\n") + "\n", { mode: 0o600 });
+    db.dropAudit(upTo);
+  });
 }
 
 export const getSalesRequests = () => readJson<SalesRequest[]>("sales-requests.json", []);

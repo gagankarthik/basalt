@@ -1,11 +1,9 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ACTIVE_HEADER } from "./sessionPolicy";
 import { configDelta, emptyDelta } from "./configCheck";
 import { create } from "zustand";
-import type { Column, Config, Member, Result, Widget } from "./types";
-import { semanticOf } from "./semantic";
-import { lit } from "./sql";
+import type { Column, Config, Member, Result } from "./types";
 
 /** Light, dark or the device's choice, kept per browser. The workspace setting is only the default until someone chooses. */
 export type ThemeChoice = "light" | "dark" | "system";
@@ -102,19 +100,6 @@ export const useApp = create<App>((set, get) => ({
   can: (role) => { const r = get().user?.role; return role === "editor" ? r === "admin" || r === "editor" : r === "admin"; },
 }));
 
-export function useQuery(text: string | null, deps: unknown[] = []) {
-  const [state, setState] = useState<{ data?: Result; error?: string; loading: boolean }>({ loading: !!text });
-  const key = JSON.stringify(deps);
-  const run = useCallback(() => {
-    if (!text) { setState({ loading: false }); return () => {}; }
-    let live = true;
-    setState((s) => ({ ...s, loading: true }));
-    sql(text).then((data) => live && setState({ data, loading: false }), (e) => live && setState({ error: e.message, loading: false }));
-    return () => { live = false; };
-  }, [text]);
-  useEffect(() => run(), [run, key]);
-  return { ...state, reload: run };
-}
 
 export type TableInfo = { full: string; schema: string; name: string; type: string; columns: Column[] };
 const useTablesStore = create<{ tables: TableInfo[] | null }>(() => ({ tables: null }));
@@ -134,15 +119,8 @@ export function useTables() {
   useEffect(() => { if (!tables) void refreshTables(); }, [tables]);
   return tables;
 }
-/** The semantic model with the warehouse's current columns, or nothing when this workspace has no model. */
-export function useSem() {
-  const model = useApp((s) => s.config?.semantic), metrics = useApp((s) => s.config?.metrics), tables = useTables();
-  return useMemo(() => semanticOf(model, tables, metrics ?? []), [model, tables, metrics]);
-}
-export const columnsOf = (tables: TableInfo[] | null, full: string) => tables?.find((t) => t.full === full)?.columns ?? [];
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
-export const quoteVal = lit;
 export function download(name: string, text: BlobPart, type = "text/csv") {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -150,14 +128,14 @@ export function download(name: string, text: BlobPart, type = "text/csv") {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function fmt(v: unknown, format?: Widget["format"], locale = "en-US", currency = "USD"): string {
+export function fmt(v: unknown, format?: "number" | "currency" | "percent" | "compact", locale = "en-US", currency = "USD"): string {
   if (v == null) return "";
   const n = Number(v);
   if (typeof v === "boolean" || Number.isNaN(n)) return String(v);
   switch (format) {
     case "currency": return n.toLocaleString(locale, { style: "currency", currency, maximumFractionDigits: 0 });
     case "percent": return `${n.toLocaleString(locale, { maximumFractionDigits: 1 })}%`;
-    case "compact": case "lakh" as never: // "lakh" may be saved in older workspaces
+    case "compact":
       return n.toLocaleString(locale, { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 });
   }
   return n.toLocaleString(locale, { maximumFractionDigits: Number.isInteger(n) ? 0 : 2 });

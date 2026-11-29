@@ -10,7 +10,7 @@ const mono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], w
 // Runs before the first paint, so a saved docs theme doesn't flash the other one
 const DOCS_THEME = `try{var t=localStorage.getItem("basalt-docs-theme");if(location.pathname.indexOf("/docs")===0&&(t==="light"||t==="dark"))document.documentElement.dataset.theme=t}catch(e){}`;
 
-export const metadata: Metadata = { title: "Basalt", description: "Data sync, modeling and analytics" };
+export const metadata: Metadata = { title: "Basalt", description: "Zero-impact PostgreSQL analytics with automatic personal data masking" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

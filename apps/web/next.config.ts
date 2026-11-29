@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   },
   // Customer data and keys must never be listed in a build, whatever the tracer infers. Checked by `npm run check:build`.
   outputFileTracingExcludes: { "/**/*": ["./data/**/*", "../../data/**/*"] },
-  serverExternalPackages: ["@duckdb/node-api", "@duckdb/node-bindings", "pg", "mysql2", "@aws-sdk/client-dynamodb", "@aws-sdk/client-athena", "@google-cloud/firestore", "@google-cloud/spanner", "@grpc/grpc-js", "@azure/cosmos", "mssql"],
+  serverExternalPackages: ["@duckdb/node-api", "@duckdb/node-bindings", "pg"],
   turbopack: {
     rules: {
       "*.css": {

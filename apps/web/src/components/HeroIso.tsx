@@ -98,15 +98,15 @@ function Dashboard() {
   </g>;
 }
 
-const SOURCES: [BrandName, number][] = [["postgres", -4], ["mysql", -2], ["mariadb", 0], ["parquet", 2], ["json", 4]];
-const STATIONS: [string, string, string][] = [["Masking", "Before storage", "#b27c0e"], ["Warehouse", "Columnar and fast", "#4124fb"], ["Transformations", "SQL, Python, no-code", "#4124fb"], ["Dashboards", "For the whole team", "#4124fb"]];
+const SOURCES: [BrandName, number][] = [["rds", -4], ["aurora", -2], ["postgres", 0], ["cloudsql", 2], ["supabase", 4]];
+const STATIONS: [string, string, string][] = [["Masking", "Before storage", "#b27c0e"], ["Warehouse", "Columnar and fast", "#4124fb"], ["Real-time sync", "Seconds behind", "#4124fb"], ["SQL editor", "Queries and charts", "#4124fb"]];
 
 export default function HeroIso() {
   const bus = line([-2.2, -4], [-2.2, 4]);
   const feeds = SOURCES.map(([, y]) => line([-5.1, y], [-2.2, y]));
   const trunk = line([-2.2, 0], [0, 0], [STEP, 0], at(1), [2 * STEP, -STEP], at(2), [3 * STEP, -2 * STEP], at(3));
   return (
-    <svg className="lp-river" viewBox="0 0 1200 425" role="img" aria-label="PostgreSQL, MySQL, MariaDB, Parquet and JSON flow into Basalt, through masking before storage, a warehouse, transformations in SQL, Python or no-code, and dashboards for the whole team">
+    <svg className="lp-river" viewBox="0 0 1200 425" role="img" aria-label="PostgreSQL on Amazon RDS, Aurora, Cloud SQL, Supabase or your own server flows into Basalt, through masking before storage, a columnar warehouse kept fresh by real-time sync, and a SQL editor">
       <defs>
         <Grad id="h-w-t" stops={["#ffffff", "#eef3fb"]} /><Grad id="h-w-l" stops={["#d3dce9", "#b9c5d7"]} /><Grad id="h-w-r" stops={["#eaeff7", "#d3dce9"]} />
         <Grad id="h-p-t" stops={["rgba(255,255,255,.92)", "rgba(226,235,250,.62)"]} /><Grad id="h-p-w" stops={["#ffffff", "#f3f6fb"]} />
@@ -130,7 +130,7 @@ export default function HeroIso() {
         <path d={`M${sx} ${sy + 58}V${top - 2}`} stroke={c} strokeWidth="1.500" /><circle cx={sx} cy={sy + 58} r="2.500" fill={c} />
         <text x={sx} y={top + 16} textAnchor="middle">{a}</text><text className="sub" x={sx} y={top + 37} textAnchor="middle">{b}</text>
       </g>; })}
-      {(() => { const top = P(...at(0))[1] + 72; return <g><text x={214} y={top + 16} textAnchor="middle">Your databases</text><text className="sub" x={214} y={top + 37} textAnchor="middle">Read-only</text></g>; })()}
+      {(() => { const top = P(...at(0))[1] + 72; return <g><text x={214} y={top + 16} textAnchor="middle">Your PostgreSQL</text><text className="sub" x={214} y={top + 37} textAnchor="middle">Read-only</text></g>; })()}
     </svg>
   );
 }

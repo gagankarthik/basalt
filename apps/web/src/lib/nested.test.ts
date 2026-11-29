@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import nodeModule, { createRequire } from "node:module";
 import test from "node:test";
-import { asTextSql, cellText, collectLeaves, flattenSql, fromTextSql, isNestedType, jsonPath, pgArrayJson, prettyNested, type Leaves } from "./nested.ts";
+import { asTextSql, cellText, fromTextSql, isNestedType, pgArrayJson, prettyNested } from "./nested.ts";
 import { detectPii, findInNested, maskExpr, piiLabel, scanStructured } from "./pii.ts";
-import { compileSteps, type Step } from "./transform.ts";
-import { MAX_XML_BYTES, XML_TOO_LARGE, xmlRows } from "./xml.ts";
 
 const { DuckDBInstance } = createRequire(import.meta.url)("@duckdb/node-api");
 type Row = Record<string, unknown>;
@@ -86,87 +84,6 @@ test("PostgreSQL array literals", () => withDb(async (run) => {
   assert.equal(pgArrayJson("{1,2"), null);
   assert.deepEqual(await run(`SELECT TRY_CAST('["1","2"]' AS INTEGER[]) a, TRY_CAST('[["1"],["2"]]' AS INTEGER[][]) b`), [{ a: [1, 2], b: [[1], [2]] }]);
 }));
-
-/* ---- flatten ---- */
-test("flatten makes a typed column per field, across rows that differ", () => withDb(async (run) => {
-  await run(`CREATE TABLE t AS SELECT * FROM (VALUES ('{"a":1,"b":{"c":"x","d":[1,2]},"m":1}'::JSON), ('{"a":2.5,"b":{"c":3,"e":true},"m":"s","w\\":x":1}'::JSON), ('{"z":null}'::JSON)) v(doc)`);
-  const leaves: Leaves = new Map();
-  for (const r of await run("SELECT CAST(to_json(doc) AS VARCHAR) d FROM t")) collectLeaves(leaves, JSON.parse(String(r.d)));
-  const sql = flattenSql("doc", "doc", leaves, new Set(["doc_m"]));
-  const rows = await run(`SELECT ${sql.join(", ")} FROM t`);
-  assert.deepEqual(rows[1], { doc_a: 2.5, doc_b_c: "3", doc_b_d: null, doc_m_2: "s", doc: '{"a":2.5,"b":{"c":3,"e":true},"m":"s","w\\":x":1}', doc_b_e: true, doc_z: null });
-  assert.equal(rows[0].doc_b_d, "[1,2]");
-  assert.equal(rows[0].doc_a, 1);
-}));
-test("an email inside flattens into a column detectPii catches by name", () => {
-  const leaves: Leaves = new Map();
-  collectLeaves(leaves, { customer: { email: "a@b.co" } });
-  assert.match(flattenSql("doc", "doc", leaves, new Set())[0], /AS "doc_customer_email"$/);
-  assert.equal(detectPii("doc_customer_email")?.kind, "Email address");
-});
-
-/* ---- no-code steps ---- */
-test("JSON paths are quoted, and anything else is refused", () => {
-  assert.equal(jsonPath("customer.email"), '$."customer"."email"');
-  assert.equal(jsonPath("$.items[0].sku"), '$."items"[0]."sku"');
-  assert.equal(jsonPath('"first name".x'), '$."first name"."x"');
-  assert.equal(jsonPath("[1]"), "$[1]");
-  assert.equal(jsonPath("$"), "$");
-  assert.equal(jsonPath("a'); DROP TABLE x; --"), null);
-  assert.equal(jsonPath("a[*]"), null);
-  assert.equal(jsonPath("a b"), null);
-});
-const stepsOn = (run: (sql: string) => Promise<Row[]>, steps: Step[]) => run(compileSteps("model:t", steps).replace(/\{\{ ref\('(\w+)'\) \}\}/g, "$1"));
-test("extract reads STRUCT, JSON and JSON in text, and bad rows are empty", () => withDb(async (run) => {
-  await run(`CREATE TABLE t AS SELECT * FROM (VALUES (1, {'a': {'b': 7}}, '{"a":{"b":8}}'::JSON, '{"a":{"b":9}}'), (2, NULL, '{"x":1}'::JSON, 'not json')) v(id, s, j, v)`);
-  const e = (column: string, to: string, dataType?: string): Step => ({ id: to, type: "extract", column, value: "a.b", to, dataType });
-  assert.deepEqual(await stepsOn(run, [e("s", "x", "INTEGER"), e("j", "y"), e("v", "z", "JSON")]).then((r) => r.map(({ x, y, z }) => ({ x, y, z }))), [{ x: 7, y: "8", z: "9" }, { x: null, y: null, z: null }]);
-  assert.doesNotMatch(compileSteps("model:t", [{ id: "1", type: "extract", column: "j", value: "x'); --", to: "y" }]), /x'\)/);
-}));
-test("unnest makes a row per item and keeps rows with no items", () => withDb(async (run) => {
-  await run(`CREATE TABLE t AS SELECT * FROM (VALUES (1, ['a', 'b'], '[{"k":1},{"k":2}]'::JSON), (2, [], '[]'::JSON), (3, NULL, NULL)) v(id, l, j)`);
-  const list = await stepsOn(run, [{ id: "1", type: "unnest", column: "l", dataType: "VARCHAR" }]);
-  assert.deepEqual(list.map((r) => [r.id, r.l]), [[1, "a"], [1, "b"], [2, null], [3, null]]);
-  assert.deepEqual(Object.keys(list[0]), ["id", "l", "j"]);
-  const objs = await stepsOn(run, [{ id: "1", type: "unnest", column: "j" }, { id: "2", type: "extract", column: "j", value: "k", to: "k", dataType: "INTEGER" }]);
-  assert.deepEqual(objs.filter((r) => r.id === 1).map((r) => r.k), [1, 2]);
-}));
-
-/* ---- XML ---- */
-test("XML keeps nesting, attributes, repeats, namespaces and CDATA", () => {
-  assert.deepEqual(xmlRows(`<?xml version="1.0"?><data><meta><n>2</n></meta><orders>
-    <order id="1"><city>Austin</city><ship><state>TX</state></ship></order>
-    <order id="2"><city>A &amp; B</city></order></orders></data>`), [{ city: "Austin", ship: { state: "TX" }, id: "1" }, { city: "A & B", id: "2" }]);
-  assert.deepEqual(xmlRows(`<r><i id="1"><id>2</id></i><i id="3"/></r>`), [{ id: "2", attr_id: "1" }, { id: "3" }]);
-  assert.deepEqual(xmlRows(`<a:r xmlns:a="u"><a:i b:k="1"><a:email>e@x.co</a:email></a:i><a:i/></a:r>`)[0], { a_email: "e@x.co", b_k: "1" });
-  assert.deepEqual(xmlRows(`<r><i><n><![CDATA[<b>x</b> & y]]></n></i><i><n>z</n></i></r>`), [{ n: "<b>x</b> & y" }, { n: "z" }]);
-  assert.deepEqual(xmlRows(`<r><p>hello <b>big</b> world</p><p>x</p></r>`), [{ b: "big", value: "hello world" }, { value: "x" }]);
-  assert.deepEqual(xmlRows(`<r><i>t<value>v</value></i><i>z</i></r>`), [{ value: "v", text_value: "t" }, { value: "z" }]);
-});
-test("the record is the element that holds the document, not its busiest child", () => {
-  const rows = xmlRows(`<os><o id="1"><n>x</n><l><s>1</s></l><l><s>2</s></l><l><s>3</s></l></o><o id="2"><n>y</n></o></os>`);
-  assert.deepEqual(rows, [{ n: "x", l: [{ s: "1" }, { s: "2" }, { s: "3" }], id: "1" }, { n: "y", id: "2" }]);
-  assert.deepEqual(xmlRows(`<f><a><x>1</x></a><a><x>2</x></a><es>${"<e><v>1</v><w>2</w></e>".repeat(5)}</es></f>`).length, 5);
-  assert.deepEqual(xmlRows(`<r><tag>a</tag><tag>b</tag></r>`), [{ tag: ["a", "b"] }]);
-  assert.deepEqual(xmlRows("<order><id>7</id></order>"), [{ id: "7" }]);
-});
-test("XML that could read files or expand is refused before parsing", () => {
-  assert.throws(() => xmlRows(`<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><r><i>&x;</i></r>`), /declares its own entities/);
-  assert.throws(() => xmlRows(`<!doctype r [<!ENTITY x "y">]><r>&x;</r>`), /declares its own entities/);
-  const bomb = `<!DOCTYPE l [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><r><i>&b;</i></r>`;
-  assert.throws(() => xmlRows(bomb), /declares its own entities/);
-  assert.deepEqual(xmlRows(`<!-- <!DOCTYPE x [ --><r><i>a</i></r>`), [{ i: "a" }], "a comment isn't a declaration");
-  assert.deepEqual(xmlRows(`<r><![CDATA[<!DOCTYPE x [ <!ENTITY]]></r>`), [], "nor is CDATA");
-  assert.deepEqual(xmlRows(`<!DOCTYPE r SYSTEM "r.dtd"><r><i>a</i></r>`), [{ i: "a" }], "an external DTD is ignored, never fetched");
-});
-test("XML that's broken, too deep or too large says so", () => {
-  assert.throws(() => xmlRows("<r><i></r>"), /isn't valid.*line 1/);
-  assert.throws(() => xmlRows("not xml"), /isn't valid/);
-  assert.throws(() => xmlRows("<r><__proto__><p>1</p></__proto__><i/></r>"), /can't be read/);
-  assert.throws(() => xmlRows("<a>".repeat(200) + "</a>".repeat(200)), /more than 100 levels/);
-  assert.throws(() => xmlRows(" ".repeat(MAX_XML_BYTES + 1)), (e: Error) => e.message === XML_TOO_LARGE);
-  assert.ok(!({} as Row).polluted);
-});
 
 /* ---- viewing ---- */
 test("cells never read [object Object]", () => {

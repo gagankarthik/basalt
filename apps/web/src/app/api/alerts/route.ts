@@ -25,6 +25,6 @@ export const POST = api("admin", async (req, user) => {
     if (problem) throw new HttpError(400, problem);
     return { ok: true };
   }
-  saveAlertSettings({ webhook, onSyncFailure: !!b.onSyncFailure, onCheckFailure: !!b.onCheckFailure, onRowMismatch: !!b.onRowMismatch, emailAdmins: !!b.emailAdmins });
+  saveAlertSettings({ webhook, onSyncFailure: !!b.onSyncFailure, onRowMismatch: !!b.onRowMismatch, emailAdmins: !!b.emailAdmins });
   audit(user.name, "Changed alert settings", webhook ? "Webhook set" : "No webhook", true);
 });

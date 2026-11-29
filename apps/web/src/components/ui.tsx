@@ -170,17 +170,6 @@ export function Pop({ trigger, children, align = "left", width }: { trigger: (op
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: (T | [T, ReactNode])[]; value: T; onChange: (v: T) => void }) {
   return <div className="tabs" role="tablist">{tabs.map((t) => { const [k, l] = Array.isArray(t) ? t : [t, t]; return <button key={k} role="tab" aria-selected={k === value} onClick={() => onChange(k)}>{l}</button>; })}</div>;
 }
-export function Seg<T extends string>({ options, value, onChange, label }: { options: [T, ReactNode, string?][]; value: T; onChange: (v: T) => void; label: string }) {
-  return <div className="seg" role="group" aria-label={label}>{options.map(([k, l, title]) => <button key={k} title={title} aria-label={title} aria-pressed={k === value} onClick={() => onChange(k)}>{l}</button>)}</div>;
-}
-/** The "…" button with less-used actions. */
-export const MoreMenu = ({ children, label = "More actions", width }: { children: (close: () => void) => ReactNode; label?: string; width?: number }) => (
-  <Pop align="right" width={width} trigger={(_, t) => <Btn icon="dots" aria-label={label} title={label} onClick={t} />}>{(close) => <div className="menu">{children(close)}</div>}</Pop>
-);
-/** The house file picker: a normal button that opens the browser's file dialog. */
-export const Upload = ({ label, ariaLabel, onFiles, accept, multiple }: { label: string; ariaLabel?: string; onFiles: (files: FileList) => void; accept?: string; multiple?: boolean }) => (
-  <label className="btn upload"><Icon name="upload" />{label}<input type="file" aria-label={ariaLabel ?? label} accept={accept} multiple={multiple} onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} /></label>
-);
 /** A text link that goes to another page: an arrow shows it leaves, pointing back for a back link. */
 export const GoLink = ({ href, back, onClick, children }: { href: string; back?: boolean; onClick?: () => void; children: ReactNode }) => (
   <Link className={`link go ${back ? "back" : ""}`} href={href} onClick={onClick}>{back && <Icon name="arrowLeft" size={14} />}{children}{!back && <Icon name="arrowRight" size={14} />}</Link>
@@ -203,9 +192,6 @@ export const NoResults = ({ what = "results", onClear }: { what?: string; onClea
 export const PermissionDenied = ({ title = "You don't have access to this page", children = "Ask a workspace admin if you need access." }: { title?: string; children?: ReactNode }) => (
   <Empty icon="shield" title={title}>{children}</Empty>
 );
-export const SuccessState = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => (
-  <div className="empty good" role="status"><span className="empty-ic"><Icon name="check" size={32} /></span><h2>{title}</h2>{children && <p className="muted">{children}</p>}{action && <div className="empty-act">{action}</div>}</div>
-);
 /** Offline, slow network and expired session, for every signed-in page. */
 export function ConnectionStatus() {
   const slow = useNet((s) => s.slow), expired = useNet((s) => s.expired), [offline, setOffline] = useState(false);
@@ -225,42 +211,37 @@ export function ConnectionStatus() {
 export const LoadingTable = ({ rows = 6, cols = 4, label = "Loading" }: { rows?: number; cols?: number; label?: string }) => (
   <div className="sk-table" role="status" aria-label={label}>{Array.from({ length: rows + 1 }, (_, r) => <div key={r} className={r ? "" : "head"}>{Array.from({ length: cols }, (_, c) => <Sk key={c} h={r ? 12 : 10} w={`${88 - ((r + c * 3) % 4) * 14}%`} />)}</div>)}</div>
 );
-export const LoadingCards = ({ count = 4, h = 92, label = "Loading" }: { count?: number; h?: number; label?: string }) => (
-  <div className="sk-cards" role="status" aria-label={label}>{Array.from({ length: count }, (_, i) => <Sk key={i} h={h} />)}</div>
-);
 export const SectionHead = ({ title, desc, children }: { title: string; desc?: ReactNode; children?: ReactNode }) => (
   <div className="section-head"><div><h2>{title}</h2>{desc && <p className="muted small">{desc}</p>}</div>{children}</div>
 );
 /** The product's main path, left to right, with each stage linked to where it's managed. */
+const IconTile = ({ icon }: { icon: IconName }) => <span className="tile-icon"><Icon name={icon} size={20} /></span>;
 export const FlowStrip = ({ steps }: { steps: { label: string; value: ReactNode; sub: string; href: string; icon: IconName; todo?: boolean }[] }) => (
   <ol className="flow-strip">{steps.map((s) => <li key={s.label} className={s.todo ? "todo" : ""}><Link href={s.href}><IconTile icon={s.icon} /><span><small>{s.label}</small><b>{s.value}</b><small>{s.sub}</small></span></Link></li>)}</ol>
 );
 export const Spinner = () => <Icon name="refresh" className="spin" />;
 
-export const IconTile = ({ icon }: { icon: IconName }) => <span className="tile-icon"><Icon name={icon} size={20} /></span>;
 /** What a page is for, one click away from its title, so a new person doesn't have to guess. */
 const PAGE_HELP: Record<string, [string, string]> = {
-  Connections: ["Where your data comes from: databases, cloud storage, files and event streams.", "connections"],
-  Pipelines: ["Choose which tables to copy from a connection, and how often.", "pipelines"],
-  "ETL flow": ["Everything from sources through models to dashboards, on one page.", "etl-flow"],
-  "Run history": ["Every sync, build, flow, export and notebook run, and how it went.", "pipelines"],
-  Models: ["Clean and combine copied data into tables your team can trust, with SQL, Python or no-code steps.", "models"],
-  "Data catalog": ["Every table in the warehouse, with its columns, a preview and where it comes from.", "data-views-and-catalog"],
-  Bases: ["Tables your team edits together, stored right here. Nothing else to set up.", "bases"],
-  "Data views": ["Filter, sort and group any table, then save the view to reuse it.", "data-views-and-catalog"],
-  Notebooks: ["A page of SQL, Python and notes that runs top to bottom, on demand or on a schedule.", "notebooks"],
-  Dashboards: ["Charts and numbers to share, built from any table.", "dashboards"],
-  Apps: ["Package dashboards for a chosen audience.", "apps"],
-  Metrics: ["Define a number once, such as revenue, so everyone uses the same one.", "semantic-model"],
+  Connections: ["The PostgreSQL databases Basalt copies from, and the S3 buckets it exports to.", "connections"],
+  Pipelines: ["Choose which tables to copy from a database, how often, and whether to stream changes in real time.", "pipelines"],
+  Exports: ["Download a masked table, or write it to S3 now or on a schedule.", "exports"],
+  "Run history": ["Every sync and export, and how it went.", "pipelines"],
+  "SQL editor": ["Query your masked copy with SQL, save queries and chart the results.", "sql-editor"],
   "Personal data": ["Choose how each column of personal data is treated before it's stored.", "personal-data"],
+  Workspace: ["What needs attention, how fresh your data is and what ran recently.", "get-started"],
+  Settings: ["Workspace name, alerts, email, appearance, and number and date formats.", "admin"],
+  "Members and audit": ["Who can sign in, what they can see, and a log of what changed.", "admin"],
+  "Your account": ["Your name, password and two-factor sign-in.", "admin"],
 };
 function PageHelp({ title }: { title: string }) {
   const help = PAGE_HELP[title];
   if (!help) return null;
   return <Pop width={320} trigger={(_, t) => <Btn icon="info" variant="ghost" aria-label={`What ${title} is for`} title={`What ${title} is for`} onClick={t} />}><p style={{ marginBottom: 8 }}>{help[0]}</p><Link className="link" href={`/docs/${help[1]}`}>Read more</Link></Pop>;
 }
-export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
-  return <header className="page-head"><div className="page-title"><h1>{title}</h1><PageHelp title={title} /></div>{children && <div className="actions">{children}</div>}<SplitToggle /></header>;
+/** help names the page whose help to show when the title is a record, such as a table or pipeline name. */
+export function PageHead({ title, help = title, children }: { title: string; help?: string; children?: ReactNode }) {
+  return <header className="page-head"><div className="page-title"><h1>{title}</h1><PageHelp title={help} /></div>{children && <div className="actions">{children}</div>}<SplitToggle /></header>;
 }
 export const AccountMenu = ({ user, onSignOut, trigger = "tb-account" }: { user: { name: string; email: string; role?: string }; onSignOut: () => void; trigger?: string }) => (
   <Pop align="right" width={280} trigger={(_, t) => <button className={trigger} aria-label="Account menu" onClick={t}><Avatar name={user.name} size={32} /></button>}>
@@ -298,26 +279,6 @@ export function Split({ id, width = 240, label = "Panel", children }: { id: stri
   </div>;
 }
 
-const fitGrow = (v: number, reserve: number) => Math.round(Math.max(96, Math.min(innerHeight - reserve, v)));
-/** A panel docked at the bottom of the screen that's dragged taller from its top edge. `reserve` is the height everything else on the screen needs, so it can't push itself off screen, even when the window shrinks. */
-export function GrowUp({ id, label, height = 160, reserve, children }: { id: string; label: string; height?: number; reserve: number; children: ReactNode }) {
-  const key = `basalt-grow-${id}`, [h, setH] = useState(height);
-  const fit = (v: number) => fitGrow(v, reserve);
-  const keep = (v: number) => { setH(v); try { localStorage.setItem(key, String(v)); } catch { /* a preference only */ } };
-  useEffect(() => { try { const s = Number(localStorage.getItem(key)); if (s) setH(fitGrow(s, reserve)); } catch { /* a preference only */ } }, [key, reserve]);
-  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = e.currentTarget, from = e.clientY, start = h; let last = h;
-    el.setPointerCapture(e.pointerId);
-    const move = (m: PointerEvent) => { last = fit(start + from - m.clientY); setH(last); };
-    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); keep(last); };
-    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
-  };
-  return <div className="grow-up" style={{ height: h, maxHeight: `max(96px, calc(100dvh - ${reserve}px))` }}>
-    <div className="grow-handle" role="separator" aria-orientation="horizontal" aria-label={`Resize ${label}`} aria-valuenow={h} tabIndex={0} onPointerDown={drag} onKeyDown={(e) => { if (e.key === "ArrowUp") keep(fit(h + 24)); if (e.key === "ArrowDown") keep(fit(h - 24)); }} />
-    {children}
-  </div>;
-}
-
 export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
   const letters = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return <span className="avatar" aria-hidden="true" style={{ width: size, height: size }}>{letters}</span>;
@@ -335,11 +296,13 @@ export function toast(msg: string, bad = false) {
   useToasts.setState((s) => ({ list: [...s.list, { id, msg, bad }] }));
   setTimeout(() => useToasts.setState((s) => ({ list: s.list.filter((x) => x.id !== id) })), bad ? 7000 : 3500);
 }
+type Ask = { title: string; body: ReactNode; action: string; onYes: () => void; tone?: "danger" | "primary" };
 export function Toasts() {
   const list = useToasts((s) => s.list);
-  return <div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={`toast ${t.bad ? "bad" : ""}`}><Icon name={t.bad ? "warn" : "check"} /><span>{t.msg}</span></div>)}</div>;
+  return <><div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={`toast ${t.bad ? "bad" : ""}`}><Icon name={t.bad ? "warn" : "check"} /><span>{t.msg}</span></div>)}</div>
+    </>;
 }
 
-export function Confirm({ title, body, action, onYes, onClose }: { title: string; body: ReactNode; action: string; onYes: () => void; onClose: () => void }) {
-  return <Modal title={title} onClose={onClose} foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={() => { onYes(); onClose(); }}>{action}</Btn></>}><p>{body}</p></Modal>;
+export function Confirm({ title, body, action, onYes, onClose, tone = "danger" }: Omit<Ask, "tone"> & { onClose: () => void; tone?: "danger" | "primary" }) {
+  return <Modal title={title} onClose={onClose} foot={<><Btn onClick={onClose}>Cancel</Btn><Btn variant={tone} onClick={() => { onYes(); onClose(); }}>{action}</Btn></>}><p>{body}</p></Modal>;
 }

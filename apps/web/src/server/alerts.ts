@@ -5,8 +5,8 @@ import { getUsers, readJson, writeJson } from "./files";
 import { sendMail } from "./mail";
 
 export type Notice = { id: string; at: string; key: string; level: "bad" | "warn" | "good"; title: string; detail: string; href: string; resolvedAt?: string; delivery?: string };
-export type AlertSettings = { webhook: string; onSyncFailure: boolean; onCheckFailure: boolean; onRowMismatch: boolean; emailAdmins?: boolean };
-const DEFAULTS: AlertSettings = { webhook: "", onSyncFailure: true, onCheckFailure: true, onRowMismatch: true };
+export type AlertSettings = { webhook: string; onSyncFailure: boolean; onRowMismatch: boolean; emailAdmins?: boolean };
+const DEFAULTS: AlertSettings = { webhook: "", onSyncFailure: true, onRowMismatch: true };
 const REPEAT_MS = 3600000;
 
 export const getAlertSettings = () => ({ ...DEFAULTS, ...readJson<Partial<AlertSettings>>("alert-settings.json", {}) });

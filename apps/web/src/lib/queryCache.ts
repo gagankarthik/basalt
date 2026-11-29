@@ -43,7 +43,7 @@ export function createCache<T>(o: CacheOpts) {
   };
 }
 
-/** Runs at most this many at once and queues the rest, so one busy dashboard can't take every thread from everyone else. */
+/** Runs at most this many at once and queues the rest, so one busy query can't take every thread from everyone else. */
 export function createLimiter(max: number) {
   let active = 0;
   const waiting: (() => void)[] = [];

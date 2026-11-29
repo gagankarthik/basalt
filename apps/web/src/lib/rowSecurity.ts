@@ -21,18 +21,16 @@ const VIEW_SOURCE = new Set(["pg_views", "sqlite_master", "sqlite_schema", "sqli
 const NOT_FOR_VIEWERS = new Set(["query", "query_table", "duckdb_views", "duckdb_functions"]);
 // Plans, descriptions and summaries don't serialize, so they're checked as text. Identifiers can't be escaped in DuckDB, so a name can't be hidden from this.
 const NOT_FOR_VIEWERS_TEXT = /dbt_test__audit|\bquery(_table)?\b|\bviews\b|pg_views|duckdb_views|duckdb_functions|sqlite_(temp_)?(master|schema)|view_definition/i;
-export type ViewerLimits = { revoked: Set<string>; stageClosed: (schema: string, name: string) => boolean; limited: boolean };
+export type ViewerLimits = { revoked: Set<string>; limited: boolean };
 
 /** What a viewer's query has to pass before it runs. Someone with no limits keeps plans, descriptions and other table functions. */
-export async function checkViewerRead(c: DuckDBConnection, sql: string, { revoked, stageClosed, limited }: ViewerLimits, denied: (msg: string) => Error = (msg) => new Error(msg)) {
+export async function checkViewerRead(c: DuckDBConnection, sql: string, { revoked, limited }: ViewerLimits, denied: (msg: string) => Error = (msg) => new Error(msg)) {
   const parsed = parseExact(String((await rows(c, `SELECT json_serialize_sql(${lit(sql)}) AS s`))[0].s));
   if (parsed.error) {
     if (limited) throw denied("Your access allows SELECT queries only.");
     if (NOT_FOR_VIEWERS_TEXT.test(sql)) throw denied("Your access doesn't allow this query.");
     return;
   }
-  const ctes = new Set<string>();
-  walk(parsed, (o) => { const m = (o.cte_map as { map?: { key: string }[] } | undefined)?.map; m?.forEach((e) => ctes.add(e.key.toLowerCase())); });
   walk(parsed, (o) => {
     if (o.type === "TABLE_FUNCTION") {
       const fn = String((o.function as Node | undefined)?.function_name ?? "").toLowerCase();
@@ -43,8 +41,6 @@ export async function checkViewerRead(c: DuckDBConnection, sql: string, { revoke
     if (STORED_FAILURES.test(schema)) throw denied("Only editors can read stored check failures.");
     if (VIEW_SOURCE.has(name) || (schema === "information_schema" && name === "views")) throw denied("Only editors can read how views are built.");
     if (revoked.has(`${schema || "main"}.${name}`)) throw denied(`You don't have access to ${schema || "main"}.${name}.`);
-    // A name with no schema is either a CTE or a table in main, and closing a layer must cover main too
-    if (!CATALOG_SCHEMAS.has(schema) && !(!schema && ctes.has(name)) && stageClosed(schema || "main", name)) throw denied(`You don't have access to ${schema || "main"}.${name}.`);
   });
 }
 

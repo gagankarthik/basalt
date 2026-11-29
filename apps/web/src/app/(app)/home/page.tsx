@@ -12,14 +12,12 @@ import type { Run } from "@/lib/types";
 /** Every way to get data in, for a workspace that has none yet. Everything here stays on this server. */
 function GetStarted() {
   const config = useApp((s) => s.config)!, can = useApp((s) => s.can), router = useRouter(), [busy, setBusy] = useState(false);
-  if (!can("editor")) return <Empty compact icon="plug" title="No data here yet">An editor or admin can connect a source or upload a file.</Empty>;
+  if (!can("editor")) return <Empty compact icon="plug" title="No data here yet">An editor or admin can connect a PostgreSQL database.</Empty>;
   const go = (kind: string, href: string) => { requestNew(kind); router.push(href); };
   const sample = async () => { setBusy(true); try { await call("/api/admin", { json: { action: "sample" } }); window.location.assign("/home"); return; } catch (e) { toast((e as Error).message, true); } setBusy(false); };
   return <div className="conn-grid">
-    <button className="conn" onClick={() => go("connection", "/connections")}><Icon name="plug" size={22} /><div><b>Connect your own data</b><div className="small muted">Copy from a database or cloud storage, with a read-only login.</div></div></button>
-    <button className="conn" onClick={() => go("import", "/connections")}><Icon name="upload" size={22} /><div><b>Upload a file</b><div className="small muted">CSV, Excel, JSON, Parquet or XML, with a preview first.</div></div></button>
-    <button className="conn" onClick={() => go("base", "/bases")}><Icon name="base" size={22} /><div><b>Start in Basalt&apos;s database</b><div className="small muted">Create tables here and type or paste your data in. Nothing else to set up.</div></div></button>
-    {can("admin") && canLoadSample(config) && <button className="conn" disabled={busy} onClick={sample}>{busy ? <Spinner /> : <Icon name="table" size={22} />}<div><b>{busy ? "Loading the sample" : "Try the sample company"}</b><div className="small muted">A meal delivery company with data, models and dashboards.</div></div></button>}
+    <button className="conn" onClick={() => go("connection", "/connections")}><Icon name="plug" size={22} /><div><b>Connect PostgreSQL</b><div className="small muted">RDS, Aurora, Cloud SQL, Supabase or your own server. Use a read replica and a read-only login.</div></div></button>
+    {can("admin") && canLoadSample(config) && <button className="conn" disabled={busy} onClick={sample}>{busy ? <Spinner /> : <Icon name="table" size={22} />}<div><b>{busy ? "Loading the sample" : "Try the sample company"}</b><div className="small muted">A meal delivery company with personal data to mask and saved queries to try.</div></div></button>}
   </div>;
 }
 
@@ -39,7 +37,6 @@ export default function Home() {
   const topPipelines = [...config.pipelines].sort((a, b) => unhealthy(b.id) - unhealthy(a.id) || String(lastSync(b.id)?.startedAt ?? "").localeCompare(String(lastSync(a.id)?.startedAt ?? ""))).slice(0, 5);
   const failing = (runs ?? []).filter((r, i, all) => all.findIndex((x) => x.refId === r.refId && x.kind === r.kind) === i && (r.status === "failed" || r.status === "partial"));
   const mismatched = config.pipelines.flatMap((p) => lastSync(p.id)?.streams?.filter((s) => s.sourceRows !== undefined && s.status === "ok" && s.sourceRows !== s.copyRows) ?? []);
-  const widgets = config.dashboards.reduce((a, d) => a + d.widgets.length, 0);
   const allClear = runs && !held.length && !failing.length && !mismatched.length;
 
   return (
@@ -48,9 +45,8 @@ export default function Home() {
       <div className="body home">
         <FlowStrip steps={[
           { label: "Connect", value: config.connections.length, sub: config.connections.length === 1 ? "source" : "sources", href: "/connections", icon: "plug", todo: !config.connections.length },
-          { label: "Copy", value: tables ? tables.length : <Sk w={36} h={24} />, sub: "tables in the warehouse", href: "/catalog", icon: "catalog", todo: tables?.length === 0 },
-          { label: "Transform", value: config.models.length, sub: config.models.length === 1 ? "model" : "models", href: "/models", icon: "model", todo: !config.models.length },
-          { label: "Share", value: config.dashboards.length, sub: `dashboards, ${widgets} visuals`, href: "/dashboards", icon: "chart", todo: !config.dashboards.length },
+          { label: "Protect", value: tables ? tables.length : <Sk w={36} h={24} />, sub: "masked tables in the warehouse", href: "/personal-data", icon: "shield", todo: tables?.length === 0 },
+          { label: "Query", value: config.queries.length, sub: config.queries.length === 1 ? "saved query" : "saved queries", href: "/sql", icon: "code", todo: !config.queries.length },
         ]} />
 
         <div className="home-grid">
@@ -66,7 +62,7 @@ export default function Home() {
 
             <section>
               <SectionHead title="Recent runs"><GoLink href="/runs">All runs</GoLink></SectionHead>
-              {failed ? null : !runs ? <LoadingTable rows={5} cols={4} label="Loading runs" /> : !runs.length ? <Empty compact icon="refresh" title="No runs yet" editor action={config.pipelines.length > 0 && <Link className="btn primary" href="/pipelines">Run a sync</Link>}>Syncs and model builds appear here after they run.</Empty> : <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Job</th><th>Status</th><th className="hide-sm">Result</th><th>Started</th><th className="hide-sm">Took</th></tr></thead><tbody>
+              {failed ? null : !runs ? <LoadingTable rows={5} cols={4} label="Loading runs" /> : !runs.length ? <Empty compact icon="history" title="No runs yet" editor action={config.pipelines.length > 0 && <Link className="btn primary" href="/pipelines">Go to pipelines</Link>}>Syncs appear here after they run.</Empty> : <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Job</th><th>Status</th><th className="hide-sm">Result</th><th>Started</th><th className="hide-sm">Took</th></tr></thead><tbody>
                 {groupRuns(runs).slice(0, 6).map((r) => <tr key={r.id} className="click" onClick={() => router.push(`/runs?r=${r.id}`)}><td>{r.name}{r.count > 1 && <span className="muted small"> {r.count} runs, latest shown</span>}</td><td><StatusBadge s={r.status} /></td><td className="hide-sm muted cell-clip" title={r.summary ?? undefined}>{r.summary}</td><td>{when(r.startedAt)}</td><td className="hide-sm num">{took(r.startedAt, r.endedAt)}</td></tr>)}
               </tbody></table></div>}
             </section>

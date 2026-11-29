@@ -2,11 +2,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { Btn, Modal, Sel } from "./ui";
-import { fieldHref, formatField } from "@/lib/fieldFormat";
 import { cellText, prettyNested } from "@/lib/nested";
-import { download, fmt, useApp } from "@/lib/client";
+import { download, fmt } from "@/lib/client";
 import { toCsv } from "@/lib/sql";
-import type { ColorRule, Kind, Sort } from "@/lib/types";
+import type { Kind, Sort } from "@/lib/types";
 
 export type GridCol = { name: string; kind: Kind; type?: string; label?: string; display?: string };
 type Row = Record<string, unknown>;
@@ -14,15 +13,6 @@ type Row = Record<string, unknown>;
 const PAGE_SIZES = [10, 25, 50, 100];
 const FIELD_ICON: Record<Kind, IconName> = { text: "fieldText", number: "fieldNumber", date: "fieldDate", bool: "fieldBool", json: "fieldJson" };
 const estimate = (c: GridCol) => Math.max({ number: 110, date: 180, bool: 90, text: 170, json: 220 }[c.kind], (c.label ?? c.name).length * 8 + 66);
-function matches(r: ColorRule, v: unknown) {
-  const s = cellText(v), val = r.value ?? "", n = Number(v), m = Number(val);
-  switch (r.op) {
-    case "eq": return s === val; case "neq": return s !== val; case "contains": return s.toLowerCase().includes(val.toLowerCase());
-    case "gt": return n > m; case "gte": return n >= m; case "lt": return n < m; case "lte": return n <= m;
-    case "empty": return v == null || s === ""; case "not_empty": return !(v == null || s === "");
-    default: return false;
-  }
-}
 const GOOD = /^(delivered|paid|active|success|succeeded|resolved|completed?|won|yes)$/i, BAD = /^(failed|cancell?ed|refunded|error|churned|lost)$/i, WARN = /^(pending|paused|open|waiting|running|at risk|trial)$/i;
 const statusTone = (v: string) => (GOOD.test(v) ? "good" : BAD.test(v) ? "bad" : WARN.test(v) ? "warn" : "");
 
@@ -41,32 +31,27 @@ function NestedCell({ col, text, full, find }: { col: GridCol; text: string; ful
     {open && <Modal sheet title={col.label ?? col.name} onClose={() => setOpen(false)} foot={<Btn onClick={() => setOpen(false)}>Close</Btn>}><pre className="code mono" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{full}</pre></Modal>}
   </span>;
 }
-export function Cell({ col, v, tone, colored, find, inert }: { col: GridCol; v: unknown; tone?: string; colored?: boolean; find?: string; inert?: boolean }): ReactNode {
-  const settings = useApp((s) => s.config?.settings);
+export function Cell({ col, v, colored, find, inert }: { col: GridCol; v: unknown; colored?: boolean; find?: string; inert?: boolean }): ReactNode {
   if (v == null) return <span className="null">Empty</span>;
   const full = prettyNested(v);
   // inert: the cell sits inside a button, which can't hold another
   if (full) return inert ? <span className="mono">{cellText(v)}</span> : <NestedCell col={col} text={cellText(v)} full={full} find={find} />;
   // IDs and keys are labels, not quantities, so they get no thousands separators
-  const shown = formatField(v, col.kind, col.display, { locale: settings?.locale, currency: settings?.currency });
-  const number = shown ?? (/(^|_)(id|key|code|zip)$/i.test(col.name) ? String(v) : fmt(v));
-  const label = shown ?? (col.kind === "bool" ? (v ? "Yes" : "No") : String(v)), href = inert ? null : fieldHref(v, col.display);
-  // A stored value only ever links to the web or an email address. Inside a row that opens on click, so the click stays here
-  if (href) return <a className="link" href={href} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}><Marked text={label} find={find} /></a>;
+  const number = /(^|_)(id|key|code|zip)$/i.test(col.name) ? String(v) : fmt(v);
+  const label = col.kind === "bool" ? (v ? "Yes" : "No") : String(v);
   if (colored) { const c = hueOf(String(v)); return <span className="badge dot" style={{ color: c, background: `color-mix(in srgb, ${c} 10%, transparent)` }}>{col.kind === "number" ? number : label}</span>; }
-  if (tone) return <span className={`badge dot ${tone === "info" ? "info" : tone}`}>{col.kind === "number" ? number : label}</span>;
   if (col.kind === "number") return <span><Marked text={number} find={find} /></span>;
-  if (col.kind === "bool") return <span>{shown ?? (v ? "Yes" : "No")}</span>;
+  if (col.kind === "bool") return <span>{label}</span>;
   if (typeof v === "object") return <span className="mono">{JSON.stringify(v)}</span>;
   if (/(^|_)status$/i.test(col.name)) return <span className={`badge dot ${statusTone(String(v))}`}><Marked text={label} find={find} /></span>;
   return <span title={String(v)}><Marked text={label} find={find} /></span>;
 }
 
 /** Paged table. `row(i)` may return undefined while a page loads, so the same grid serves query results and tables of any size. */
-export function DataGrid({ columns, count, row, sorts, onSort, widths, onResize, frozen = 0, rowH = 40, colorRules, onRowClick, onVisible, summary, selectable, exportName, colorBy, find, bare, columnMenu }: {
+export function DataGrid({ columns, count, row, sorts, onSort, widths, onResize, frozen = 0, rowH = 40, onRowClick, onVisible, summary, selectable, exportName, colorBy, find, bare, columnMenu }: {
   columns: GridCol[]; count: number; row: (i: number) => Row | undefined;
   sorts?: Sort[]; onSort?: (col: string, add: boolean) => void; widths?: Record<string, number>; onResize?: (col: string, w: number) => void;
-  frozen?: number; rowH?: number; colorRules?: ColorRule[]; onRowClick?: (r: Row, i: number) => void; onVisible?: (start: number, end: number) => void; summary?: (c: GridCol) => ReactNode;
+  frozen?: number; rowH?: number; onRowClick?: (r: Row, i: number) => void; onVisible?: (start: number, end: number) => void; summary?: (c: GridCol) => ReactNode;
   selectable?: boolean; exportName?: string; colorBy?: string; find?: string; bare?: boolean; columnMenu?: (c: GridCol, close: () => void) => ReactNode;
 }) {
   const [page, setPage] = useState(0), [size, setSize] = useState(bare ? 100 : 25), [selected, setSelected] = useState<Map<number, Row>>(new Map());
@@ -125,13 +110,13 @@ export function DataGrid({ columns, count, row, sorts, onSort, widths, onResize,
           </tr></thead>
           <tbody>
             {idx.map((n) => {
-              const r = row(n), rowTone = r && colorRules?.find((cr) => cr.scope === "row" && matches(cr, r[cr.column]))?.tone;
+              const r = row(n);
               return (
-                <tr key={n} className={`${selected.has(n) ? "on" : ""} ${rowTone ? `row-${rowTone}` : ""}`} tabIndex={onRowClick ? 0 : undefined} style={{ height: rowH, cursor: onRowClick ? "pointer" : undefined }} onClick={() => r && onRowClick?.(r, n)} onKeyDown={(e) => { if (e.key === "Enter" && r) onRowClick?.(r, n); }}>
+                <tr key={n} className={selected.has(n) ? "on" : ""} tabIndex={onRowClick ? 0 : undefined} style={{ height: rowH, cursor: onRowClick ? "pointer" : undefined }} onClick={() => r && onRowClick?.(r, n)} onKeyDown={(e) => { if (e.key === "Enter" && r) onRowClick?.(r, n); }}>
                   {selectable && <td className="dt-box frozen" style={{ left: 0 }} onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select row ${n + 1}`} checked={selected.has(n)} readOnly onClick={(e) => toggle(n, e.shiftKey)} /></td>}
                   {columns.map((c, i) => {
-                    const val = r?.[c.name], tone = r && colorRules?.find((cr) => cr.scope !== "row" && cr.column === c.name && matches(cr, val))?.tone;
-                    return <td key={c.name} className={`${c.kind === "number" ? "n" : ""} ${i < frozen ? "frozen" : ""}`} style={i < frozen ? { left: offs[i] } : undefined}>{r ? <Cell col={c} v={val} tone={tone} colored={colorBy === c.name} find={find} /> : <span className="sk" style={{ width: "70%", height: 10 }} />}</td>;
+                    const val = r?.[c.name];
+                    return <td key={c.name} className={`${c.kind === "number" ? "n" : ""} ${i < frozen ? "frozen" : ""}`} style={i < frozen ? { left: offs[i] } : undefined}>{r ? <Cell col={c} v={val} colored={colorBy === c.name} find={find} /> : <span className="sk" style={{ width: "70%", height: 10 }} />}</td>;
                   })}
                 </tr>
               );

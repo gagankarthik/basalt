@@ -4,7 +4,6 @@ import { HttpError } from "./auth";
 import { toDuckType } from "./connectors";
 import { withConn } from "./engine";
 import { getConfig, getSecret, maskSalt, readJson, saveSecret, writeJson } from "./files";
-import { publish, rebuildAfter } from "./live";
 import { lit, q } from "@/lib/sql";
 import { detectLive, maskExpr, scanStructured } from "@/lib/pii";
 import { isNestedType, pgArrayJson } from "@/lib/nested";
@@ -37,7 +36,6 @@ const held = (shared.held ??= new Set<string>());
  */
 export const holdChanges = (id: string) => held.add(id);
 export const releaseChanges = (id: string) => held.delete(id);
-export const takeDirtyPipelines = () => { const d = [...shared.dirty]; shared.dirty.clear(); return d; };
 
 type Row = { key: string; row: Record<string, string | null>; unchanged: Set<string> };
 /** Later changes to the same row win, and merge with earlier ones in the batch. */
@@ -140,9 +138,6 @@ export function applyBatch(id: string, lsn: string, changes: CdcChange[], types:
       const problem = await applyStream(conn.slug, table, s.primaryKey, s.rules, list, types[`public.${table}`] ?? types[table] ?? {}, (m) => { if (!skipped.includes(m)) skipped.push(m); });
       if (problem) skipped.push(problem); else { applied += list.length; touched.push(`raw_${conn.slug}.${table.replace(/\W/g, "_")}`); }
     }
-    if (applied) shared.dirty.add(id);
-    publish(touched);
-    if (touched.length && p.rebuildOnChange) rebuildAfter(touched);
     setStatus(id, { lastAt: new Date().toISOString(), lastLsn: lsn, applied: (getCdcStatus()[id]?.applied ?? 0) + applied, skipped, lastError: undefined });
     return { applied, skipped };
   };

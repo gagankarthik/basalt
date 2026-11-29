@@ -18,7 +18,7 @@ type Info = { streams: { name: string; primaryKey?: string; rowCount?: number; c
 type Cdc = { enabledAt?: string; lastAt?: string; lastLsn?: string; applied?: number; skipped?: string[]; lastError?: string };
 
 function RealTime({ p }: { p: Pipeline }) {
-  const { can, patch } = useApp();
+  const { can } = useApp();
   const [st, setSt] = useState<Cdc | undefined>(), [setup, setSetup] = useState<{ token: string; host?: string; port?: number; database?: string } | null>(null), [now, setNow] = useState(0);
   useEffect(() => { const t = () => call<Record<string, Cdc>>("/api/cdc").then((r) => { setSt(r[p.id]); setNow(Date.now()); }).catch(() => {}); void t(); const i = setInterval(t, 15000); return () => clearInterval(i); }, [p.id]);
   const start = async () => { try { setSetup(await call("/api/cdc", { method: "PUT", json: { id: p.id } })); setSt({ ...st, enabledAt: new Date().toISOString() }); } catch (e) { toast((e as Error).message, true); } };
@@ -29,7 +29,6 @@ function RealTime({ p }: { p: Pipeline }) {
       {can("admin") && <Btn onClick={start}>{st?.enabledAt ? "Get a new worker token" : "Turn on real-time sync"}</Btn>}
     </div>
     {st?.enabledAt && <dl className="kv"><dt>Status</dt><dd><StatusBadge s={st.lastError ? "failed" : live ? "connected" : "waiting"} /></dd><dt>Last check-in</dt><dd>{st.lastAt ? when(st.lastAt) : "The worker hasn't connected yet"}</dd><dt>Changes applied</dt><dd>{(st.applied ?? 0).toLocaleString("en-US")}</dd>{st.lastLsn && <><dt>Position</dt><dd className="mono small">{st.lastLsn}</dd></>}</dl>}
-    {st?.enabledAt && <label className="check"><input type="checkbox" checked={!!p.rebuildOnChange} disabled={!can("editor")} onChange={(e) => patch((c) => ({ ...c, pipelines: c.pipelines.map((x) => (x.id === p.id ? { ...x, rebuildOnChange: e.target.checked } : x)) }))} />Rebuild incremental models that read these tables, at most once a minute</label>}
     {st?.lastError && <div className="banner bad"><Icon name="warn" />{st.lastError}</div>}
     {st?.skipped?.map((x) => <div key={x} className="banner warn"><Icon name="warn" />{x}</div>)}
     {setup && <div className="banner info" style={{ display: "block" }}>
@@ -67,11 +66,10 @@ function Detail({ p }: { p: Pipeline }) {
   });
   return (
     <>
-      <PageHead title={p.name}>
+      <PageHead title={p.name} help="Pipelines">
         {config!.pipelines.length > 1 && <Sel aria-label="Choose a pipeline" options={config!.pipelines.map((x) => [x.id, x.name] as [string, string])} value={p.id} onChange={(v) => router.push(`/pipelines?p=${v}`)} />}
-        {running && conn?.type === "airbyte" && can("admin") && <Btn onClick={() => call("/api/connections/airbyte", { json: { action: "cancel", connectionId: conn.id } }).catch((e) => toast((e as Error).message, true))}>Stop connector</Btn>}
         <Btn icon="settings" onClick={() => setSettings(true)}>Settings</Btn>
-        {editable && (conn?.type !== "airbyte" || can("admin")) && <Btn icon={running ? undefined : "play"} variant="primary" onClick={run} disabled={running}>{running ? <><Spinner />Syncing</> : "Sync now"}</Btn>}
+        {editable && <Btn icon={running ? undefined : "play"} variant="primary" onClick={run} disabled={running}>{running ? <><Spinner />Syncing</> : "Sync now"}</Btn>}
       </PageHead>
       <div className="body">
         {err && <div className="banner bad"><Icon name="warn" />{err}</div>}
@@ -93,19 +91,18 @@ function Detail({ p }: { p: Pipeline }) {
               { id: "cursor", header: "Cursor column", width: 170, sortValue: (r) => r.s.cursor ?? "", cell: (r) => (r.s.mode !== "full_refresh" ? <Sel disabled={!editable} aria-label={`Cursor column for ${r.name}`} options={[["", "Choose a column"], ...r.cols.map((c): [string, string] => [c, c])]} value={r.s.cursor ?? ""} onChange={(v) => ensure(r.name, { cursor: v || undefined })} /> : <span className="faint">Not needed</span>) },
               { id: "key", header: "Primary key", width: 170, sortValue: (r) => r.s.primaryKey ?? "", cell: (r) => (r.s.mode === "incremental_dedupe" ? <Sel disabled={!editable} aria-label={`Primary key for ${r.name}`} options={[["", "Choose a column"], ...r.cols.map((c): [string, string] => [c, c])]} value={r.s.primaryKey ?? ""} onChange={(v) => ensure(r.name, { primaryKey: v || undefined })} /> : <span className="mono small">{r.s.primaryKey ?? ""}</span>) },
             ]} />}
-          {conn?.type !== "airbyte" && p.streams.some((s) => s.enabled && s.mode === "incremental_append" && !s.cursor) && <div className="banner warn" style={{ marginTop: 8 }}><Icon name="warn" />Adding new rows needs a cursor column. Without one, that table won&apos;t sync, because it would add every row again.</div>}
-          {conn?.type !== "airbyte" && p.streams.some((s) => s.enabled && s.mode === "incremental_dedupe" && !s.cursor) && <div className="banner warn" style={{ marginTop: 8 }}><Icon name="warn" />Without a cursor column, adding and updating by key reads every row on each sync.</div>}
+          {p.streams.some((s) => s.enabled && s.mode === "incremental_append" && !s.cursor) && <div className="banner warn" style={{ marginTop: 8 }}><Icon name="warn" />Adding new rows needs a cursor column. Without one, that table won&apos;t sync, because it would add every row again.</div>}
+          {p.streams.some((s) => s.enabled && s.mode === "incremental_dedupe" && !s.cursor) && <div className="banner warn" style={{ marginTop: 8 }}><Icon name="warn" />Without a cursor column, adding and updating by key reads every row on each sync.</div>}
           {p.streams.filter((s) => s.enabled && s.mode === "incremental_dedupe" && s.primaryKey).map((s) => { const why = keyRuleProblem(s.primaryKey!, s.rules[s.primaryKey!]); return why && <div key={s.name} className="banner warn" style={{ marginTop: 8 }}><Icon name="warn" />{s.name}: {why}</div>; })}
           {p.streams.some((s) => s.enabled && s.mode === "incremental_dedupe" && !s.primaryKey) && <div className="banner warn" style={{ marginTop: 8 }}><Icon name="warn" />Add and update needs a primary key. Without one, updated rows are added as duplicates.</div>}
         </section>
         {conn?.type === "postgres" && <RealTime p={p} />}
         <section>
-          {!runs.length ? <Empty compact icon="history" title="No syncs yet" editor action={<Btn variant="primary" icon="play" disabled={running} onClick={run}>Run a sync</Btn>}>Run this pipeline to copy its tables for the first time.</Empty> : <p className="last-run"><span className="muted">Last sync</span><Link className="plain-link" href={`/runs?r=${runs[0].id}`}>{when(runs[0].startedAt)}</Link><StatusBadge s={runs[0].status} /><span className="muted">{runs[0].summary}</span><span className="grow" /><GoLink href="/runs">Run history</GoLink></p>}
+          {!runs.length ? <Empty compact icon="history" title="No syncs yet" editor action={<Btn variant="primary" icon={running ? undefined : "play"} disabled={running} onClick={run}>{running ? <><Spinner />Syncing</> : "Sync now"}</Btn>}>Run this pipeline to copy its tables for the first time.</Empty> : <p className="last-run"><span className="muted">Last sync</span><Link className="plain-link" href={`/runs?r=${runs[0].id}`}>{when(runs[0].startedAt)}</Link><StatusBadge s={runs[0].status} /><span className="muted">{runs[0].summary}</span><span className="grow" /><GoLink href="/runs">Run history</GoLink></p>}
         </section>
       </div>
       {settings && <Modal sheet title="Pipeline settings" onClose={() => setSettings(false)} foot={<Btn onClick={() => setSettings(false)}>Done</Btn>}><Field label="Schedule" hint="Runs while the Basalt server is up"><Sel disabled={!editable} options={SCHEDULES} value={String(p.schedule)} onChange={(v) => up((x) => ({ ...x, schedule: Number(v) }))} /></Field>
-          <Field label="Rows deleted in the source" hint="Adds a _basalt_deleted column on tables that add and update by key, and reads every key on each sync. Rows stay in the copy, so filter them out in a model."><Sel disabled={!editable} options={[["no", "Keep them as they are"], ["yes", "Mark them as deleted"]]} value={p.trackDeletes ? "yes" : "no"} onChange={(v) => up((x) => ({ ...x, trackDeletes: v === "yes" }))} /></Field>
-          <Field label="After a sync"><Sel disabled={!editable} options={[["yes", "Rebuild models"], ["no", "Do nothing"]]} value={p.runModelsAfter ? "yes" : "no"} onChange={(v) => up((x) => ({ ...x, runModelsAfter: v === "yes" }))} /></Field>
+          <Field label="Rows deleted in the source" hint="Adds a _basalt_deleted column on tables that add and update by key, and reads every key on each sync. Rows stay in the copy, so filter them out in your queries."><Sel disabled={!editable} options={[["no", "Keep them as they are"], ["yes", "Mark them as deleted"]]} value={p.trackDeletes ? "yes" : "no"} onChange={(v) => up((x) => ({ ...x, trackDeletes: v === "yes" }))} /></Field>
           <Field label="If a sync fails" hint="Retries wait 5 minutes"><Sel disabled={!editable} options={[["0", "Don't retry"], ["1", "Retry once"], ["3", "Retry 3 times"]]} value={String(p.retries ?? 0)} onChange={(v) => up((x) => ({ ...x, retries: Number(v) }))} /></Field>
           <Field label="Alert if data is older than"><Sel disabled={!editable} options={[["0", "Never"], ["1", "1 hour"], ["6", "6 hours"], ["24", "1 day"], ["72", "3 days"]]} value={String(p.staleHours ?? 0)} onChange={(v) => up((x) => ({ ...x, staleHours: Number(v) || undefined }))} /></Field>
           <Field label="Status"><Sel disabled={!editable} options={[["on", "Active"], ["off", "Paused"]]} value={p.paused ? "off" : "on"} onChange={(v) => up((x) => ({ ...x, paused: v === "off" }))} /></Field></Modal>}
@@ -118,9 +115,9 @@ function Pipelines() {
   const sel = useSearchParams().get("p") ?? config.pipelines[0]?.id;
   const router = useRouter();
   const p = config.pipelines.find((x) => x.id === sel);
-  if (!config.pipelines.length) return <><PageHead title="Pipelines" /><Empty icon="flow" title="No pipelines yet" editor action={<Link className="btn primary" href="/connections">Add a connection</Link>}>A pipeline is created for each connection you add.</Empty></>;
+  if (!config.pipelines.length) return <><PageHead title="Pipelines" /><div className="body"><Empty icon="pipeline" title="No pipelines yet" editor action={<Link className="btn primary" href="/connections">Add a connection</Link>}>A pipeline is created for each connection you add.</Empty></div></>;
   return (
-    p ? <Detail key={p.id} p={p} /> : <><PageHead title="Pipelines" /><Empty icon="flow" title="Choose a pipeline" action={<Sel aria-label="Choose a pipeline" options={config.pipelines.map((x) => [x.id, x.name] as [string, string])} value="" onChange={(v) => router.push(`/pipelines?p=${v}`)} />} /></>
+    p ? <Detail key={p.id} p={p} /> : <><PageHead title="Pipelines" /><div className="body"><Empty icon="pipeline" title="Choose a pipeline" action={<Sel aria-label="Choose a pipeline" options={config.pipelines.map((x) => [x.id, x.name] as [string, string])} value="" onChange={(v) => router.push(`/pipelines?p=${v}`)} />} /></div></>
   );
 }
 export default function Page() { return <Suspense><Pipelines /></Suspense>; }

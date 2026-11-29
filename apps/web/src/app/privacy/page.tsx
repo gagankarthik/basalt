@@ -28,7 +28,7 @@ export default function Page() {
     <h2>Who we share it with</h2>
     <ul>
       <li>Service providers that help us run Basalt, under obligations to protect the information.</li>
-      <li>Services your organization connects, such as databases, cloud storage, email servers, webhooks, lineage tools and connectors. Their own terms and policies apply.</li>
+      <li>Services your organization connects, such as databases, storage buckets, email servers and webhooks. Their own terms and policies apply.</li>
       <li>Authorities or others when the law requires it, or to protect rights and safety, and a successor if the business is sold or merged.</li>
     </ul>
 

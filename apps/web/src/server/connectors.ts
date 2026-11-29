@@ -7,12 +7,8 @@ import path from "node:path";
 import tls from "node:tls";
 import { DuckDBInstance, type DuckDBDataChunk } from "@duckdb/node-api";
 import type { Client as PgClient } from "pg";
-import type { Connection as MyConn } from "mysql2/promise";
 import { scratchDb, withConn, sourceStore, toResult } from "./engine";
-import { airbyteSource } from "./airbyte";
-import { cloudSource } from "./cloud";
 import { getSecret } from "./files";
-import { storageSource } from "./lake";
 import { asTextSql } from "@/lib/nested";
 import { toDuckType } from "@/lib/sourceRows";
 import { q, lit } from "@/lib/sql";
@@ -36,10 +32,6 @@ export interface Source {
   /** A much faster read through DuckDB's own reader, or null if it can't be used here. Chunks hold every column as text, in column order. */
   fastRead?(stream: string, opts: ReadOpts): Promise<AsyncIterable<DuckDBDataChunk> | null>;
   close(): Promise<void>;
-  /** The source can't report a row total, so there's no row check to make. */
-  uncounted?: boolean;
-  /** Saves a connector's own progress into the pipeline state. Called only after the rows are committed. */
-  commitState?(stream: string, state: Record<string, string>): boolean;
 }
 
 const BATCH = 5000;
@@ -63,7 +55,7 @@ function withSingleKey(streams: Map<string, StreamInfo>, keys: Map<string, strin
   return [...streams.values()];
 }
 
-/* ---- sample data and uploaded files, kept in the separate source store ---- */
+/* ---- the sample company, kept in the separate source store ---- */
 function localSource(schema: string): Source {
   const db = sourceStore();
   const run = <T,>(fn: Parameters<typeof withConn<T>>[0]) => withConn(fn, db);
@@ -181,70 +173,11 @@ async function pgSource(conn: Connection, password: string): Promise<Source> {
   };
 }
 
-/* ---- MySQL and MariaDB ---- */
-async function mysqlSource(conn: Connection, password: string): Promise<Source> {
-  const mysql = await import("mysql2/promise");
-  const c: MyConn = await mysql.createConnection({
-    host: conn.host, port: conn.port ?? 3306, database: conn.database, user: conn.user, password,
-    // With no CA pasted, Node's public roots apply, which cover Azure Database. RDS, Aurora and Cloud SQL use their own CAs
-    ssl: conn.ssl ? { rejectUnauthorized: true, ...(conn.ca ? { ca: conn.ca } : {}), verifyIdentity: !(conn.ca && conn.caOnly) } : undefined, connectTimeout: 10000, dateStrings: true, rowsAsArray: false,
-  });
-  await c.query("SET SESSION TRANSACTION READ ONLY");
-  const mq = (id: string) => "`" + id.replace(/`/g, "``") + "`";
-  const list = async (sql: string, args: unknown[] = []) => (await c.query(sql, args))[0] as Record<string, unknown>[];
-  return {
-    async check() {
-      const [v] = await list("SELECT VERSION() v");
-      const grants = (await list("SHOW GRANTS")).map((g) => String(Object.values(g)[0]));
-      const canWrite = grants.some((g) => /\b(ALL PRIVILEGES|INSERT|UPDATE|DELETE|DROP)\b/i.test(g));
-      return ["Reached the database", "Session set to read-only", `MySQL ${v.v}`, canWrite ? "Warning: this login has write permissions. Use a read-only login." : "Login has no write permissions"];
-    },
-    async discover() {
-      const rows = await list(`SELECT TABLE_NAME t, COLUMN_NAME n, DATA_TYPE d, COLUMN_KEY k FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = ? AND TABLE_NAME IN (SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE') ORDER BY 1, ORDINAL_POSITION`, [conn.database, conn.database]);
-      const out = new Map<string, StreamInfo>(), keys = new Map<string, string[]>();
-      for (const r of rows) {
-        const name = String(r.t);
-        if (!out.has(name)) out.set(name, { name, columns: [] });
-        const si = out.get(name)!;
-        si.columns.push({ name: String(r.n), type: toDuckType(String(r.d)) });
-        if (r.k === "PRI") keys.set(name, [...(keys.get(name) ?? []), String(r.n)]);
-      }
-      return withSingleKey(out, keys);
-    },
-    async sample(stream, column) { return (await list(`SELECT CAST(${mq(column)} AS CHAR) v FROM ${mq(stream)} WHERE ${mq(column)} IS NOT NULL LIMIT 50`)).map((r) => r.v as string); },
-    async count(stream) { return Number((await list(`SELECT count(*) n FROM ${mq(stream)}`))[0].n); },
-    async read(stream, { columns, cursor, after, maxRows, orderBy, inclusive }, onBatch) {
-      const sel = columns.map((x) => mq(x.name)).join(", "), order = cursor ?? orderBy;
-      const where = cursor && after ? `WHERE ${mq(cursor)} ${inclusive ? ">=" : ">"} ?` : "";
-      // One query streamed: paging with OFFSET slows as it goes and can lose or repeat rows when there's no order
-      const rows = (c as unknown as { connection: { query(o: { sql: string; values: unknown[] }): { stream(): unknown } } }).connection.query({ sql: `SELECT ${sel} FROM ${mq(stream)} ${where} ${order ? `ORDER BY ${mq(order)}` : ""} ${maxRows ? `LIMIT ${Number(maxRows)}` : ""}`, values: where ? [after] : [] }).stream();
-      let batch: Batch = [];
-      for await (const r of rows as AsyncIterable<Record<string, unknown>>) {
-        batch.push(columns.map((x) => jsonText(r[x.name], x)));
-        if (batch.length >= BATCH) { await onBatch(batch); batch = []; }
-      }
-      if (batch.length) await onBatch(batch);
-    },
-    close: () => c.end(),
-  };
-}
-
 export async function openSource(conn: Connection, password?: string): Promise<Source> {
   if (conn.type === "sample") return localSource("sample");
-  if (conn.type === "file") return localSource(`file_${conn.slug}`);
+  // A workspace from before v1 can still hold a MySQL, file or cloud connection; it stays in the config but no longer syncs
+  if (conn.type !== "postgres") throw new Error(`Basalt syncs from PostgreSQL only, so ${conn.name} can't be read. Remove it, or connect its data through PostgreSQL.`);
   const pw = password ?? getSecret(conn.id) ?? "";
-  await assertHostedAllowed(conn, pw);
-  if (conn.type === "s3" || conn.type === "gcs" || conn.type === "azure") return storageSource(conn, pw);
-  if (conn.type === "bigquery" || conn.type === "snowflake") return cloudSource(conn, pw);
-  if (conn.type === "airbyte") return airbyteSource(conn, pw);
-  // Imported on first use, so these SDKs add nothing to startup or to pages that never need them
-  if (conn.type === "dynamodb") return (await import("./sources/dynamodb")).dynamoSource(conn, pw);
-  if (conn.type === "athena") return (await import("./sources/athena")).athenaSource(conn, pw);
-  if (conn.type === "redshift") return (await import("./sources/redshift")).redshiftSource(conn, pw);
-  if (conn.type === "firestore") return (await import("./sources/firestore")).firestoreSource(conn, pw);
-  if (conn.type === "spanner") return (await import("./sources/spanner")).spannerSource(conn, pw);
-  if (conn.type === "cosmos") return (await import("./sources/cosmos")).cosmosSource(conn, pw);
-  if (conn.type === "mssql" || conn.type === "synapse") return (await import("./sources/mssql")).mssqlSource(conn, pw);
-  return conn.type === "postgres" ? pgSource(conn, pw) : mysqlSource(conn, pw);
+  await assertHostedAllowed(conn);
+  return pgSource(conn, pw);
 }

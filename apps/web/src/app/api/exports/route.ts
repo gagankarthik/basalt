@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     if (!user || user.role === "viewer") throw new HttpError(403, "Only editors and admins can export whole tables.");
     const b = await req.json(), table = String(b.table ?? ""), format = String(b.format ?? "");
     if (!b.connectionId) {
-      if (!EXT[format]) throw new HttpError(400, "Choose CSV, JSON, Parquet, Excel or XML.");
+      if (!EXT[format]) throw new HttpError(400, "Choose CSV or Parquet.");
       const file = path.join(os.tmpdir(), `basalt-${crypto.randomUUID()}.${format}`);
       try {
         await writeFile(table, format, file);
@@ -25,12 +25,12 @@ export async function POST(req: Request) {
     if (!conn) throw new HttpError(404, "This connection no longer exists.");
     if (Number(b.every) > 0) {
       if (![15, 60, 360, 1440].includes(Number(b.every))) throw new HttpError(400, "Choose how often to export.");
-      if (conn.type !== "s3" && conn.type !== "gcs" && conn.type !== "azure" && conn.type !== "bigquery" && conn.type !== "snowflake") throw new HttpError(400, "Basalt never writes to this kind of source.");
+      if (conn.type !== "s3") throw new HttpError(400, "Basalt only ever reads from a database. Choose a bucket to export to.");
       parts(table);
       saveScheduled([...getScheduled(), { id: crypto.randomUUID(), table, format, connectionId: conn.id, path: b.path ? String(b.path) : undefined, every: Number(b.every), createdBy: user.name }]);
       audit(user.name, `Scheduled an export of ${table}`, conn.name, true);
     }
-    const r = await deliver(table, format, conn, b.path ? String(b.path) : undefined, user.name);
+    const r = await deliver(table, format, conn, b.path ? String(b.path) : undefined);
     audit(user.name, `Wrote ${table} to ${conn.name}`, String(r.written), true);
     return Response.json(r);
   } catch (e) { return errorResponse(e); }

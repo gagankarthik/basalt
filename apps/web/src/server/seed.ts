@@ -1,6 +1,4 @@
-import { PAID_REVENUE } from "@/lib/onboarding";
-import { compileSteps } from "@/lib/transform";
-import type { Config, Filter, Model, Pipeline, StreamCfg, Widget } from "@/lib/types";
+import type { Config, Pipeline, SavedQuery, StreamCfg } from "@/lib/types";
 
 export const SAMPLE_ID = "sample-northfork";
 
@@ -60,7 +58,7 @@ const stream = (name: string, primaryKey: string, cursor: string | undefined, ru
   ({ name, enabled: true, mode: cursor ? "incremental_dedupe" : "full_refresh", primaryKey, cursor, rules });
 
 const samplePipeline: Pipeline = {
-  id: "pl-northfork", name: "Northfork Meals production to warehouse", connectionId: SAMPLE_ID, schedule: 0, runModelsAfter: true, paused: false,
+  id: "pl-northfork", name: "Northfork Meals production to warehouse", connectionId: SAMPLE_ID, schedule: 0, paused: false,
   streams: [
     // alt_phone and bank_account deliberately have no rule: they show how a personal data column is held back
     stream("customers", "customer_id", undefined, { full_name: "mask", phone: "mask", email: "hash", delivery_address: "drop" }),
@@ -73,45 +71,12 @@ const samplePipeline: Pipeline = {
   ],
 };
 
-const m = (name: string, description: string, materialized: Model["materialized"], sql: string, tests: Model["tests"] = []): Model =>
-  ({ id: name, name, description, materialized, sql: sql.trim(), tests, owner: "Data team" });
-
-const sampleModels: Model[] = [
-  m("stg_customers", "One row per customer with personal data already protected.", "view", `SELECT customer_id, full_name, email, city, plan, segment, signup_at\nFROM {{ source('northfork', 'customers') }}`, [{ type: "unique", column: "customer_id" }, { type: "not_null", column: "customer_id" }]),
-  m("stg_kitchens", "Kitchen locations and daily capacity.", "view", `SELECT kitchen_id, name AS kitchen, city, capacity\nFROM {{ source('northfork', 'kitchens') }}`, [{ type: "unique", column: "kitchen_id" }]),
-  m("stg_subscriptions", "One row per subscription, with its status and any cancellation.", "view", `SELECT subscription_id, customer_id, kitchen_id, plan, monthly_price, status,\n       started_at, cancelled_at, cancel_reason\nFROM {{ source('northfork', 'subscriptions') }}`, [{ type: "unique", column: "subscription_id" }, { type: "accepted_values", column: "status", values: ["active", "paused", "cancelled"] }]),
-  m("stg_orders", "One row per meal order.", "view", `SELECT order_id, customer_id, kitchen_id, meal, amount, status, ordered_at, delivery_minutes, rating\nFROM {{ source('northfork', 'orders') }}`, [{ type: "unique", column: "order_id" }, { type: "not_null", column: "kitchen_id" }]),
-  m("stg_payments", "One row per payment attempt.", "view", `SELECT payment_id, customer_id, subscription_id, amount, method, status, paid_at\nFROM {{ source('northfork', 'payments') }}`, [{ type: "unique", column: "payment_id" }, { type: "accepted_values", column: "status", values: ["paid", "failed", "refunded"] }]),
-  m("stg_tickets", "One row per support ticket.", "view", `SELECT ticket_id, customer_id, category, priority, status, created_at,\n       date_diff('minute', created_at, resolved_at) / 60.0 AS hours_to_resolve, csat\nFROM {{ source('northfork', 'tickets') }}`, [{ type: "unique", column: "ticket_id" }]),
-  m("dim_customers", "Customers with lifetime value and current subscription.", "table", `SELECT c.*, s.status AS subscription_status, s.monthly_price, k.kitchen,\n       coalesce(p.lifetime_value, 0) AS lifetime_value\nFROM {{ ref('stg_customers') }} c\nLEFT JOIN {{ ref('stg_subscriptions') }} s USING (customer_id)\nLEFT JOIN {{ ref('stg_kitchens') }} k USING (kitchen_id)\nLEFT JOIN (SELECT customer_id, sum(amount) AS lifetime_value FROM {{ ref('stg_payments') }} WHERE status = 'paid' GROUP BY 1) p USING (customer_id)`, [{ type: "unique", column: "customer_id" }]),
-  m("fct_orders", "Orders with kitchen details and a late-delivery flag (over 45 minutes).", "table", `SELECT o.*, k.kitchen, k.city, delivery_minutes > 45 AS is_late\nFROM {{ ref('stg_orders') }} o\nLEFT JOIN {{ ref('stg_kitchens') }} k USING (kitchen_id)`, [{ type: "unique", column: "order_id" }, { type: "relationships", column: "kitchen_id", to: "stg_kitchens", field: "kitchen_id" }]),
-  m("fct_payments", "Payments with kitchen and plan for revenue reporting.", "table", `SELECT p.*, s.plan, k.kitchen, k.city\nFROM {{ ref('stg_payments') }} p\nLEFT JOIN {{ ref('stg_subscriptions') }} s USING (subscription_id)\nLEFT JOIN {{ ref('stg_kitchens') }} k USING (kitchen_id)`, [{ type: "unique", column: "payment_id" }]),
-  m("fct_subscriptions", "Subscriptions with kitchen, for churn analysis.", "table", `SELECT s.*, k.kitchen, k.city\nFROM {{ ref('stg_subscriptions') }} s\nLEFT JOIN {{ ref('stg_kitchens') }} k USING (kitchen_id)`),
-  m("mart_monthly_revenue", "Collected revenue and paying customers by month.", "table", `SELECT date_trunc('month', paid_at)::DATE AS month, sum(amount) AS revenue,\n       count(DISTINCT customer_id) AS paying_customers, count(*) AS payments\nFROM {{ ref('fct_payments') }}\nWHERE status = 'paid'\nGROUP BY 1\nORDER BY 1`, [{ type: "unique", column: "month" }]),
-  { ...m("mart_customer_value", "Yearly subscription value by kitchen. Built with no-code steps.", "table", ""), kind: "steps", base: "model:dim_customers",
-    steps: [
-      { id: "a", type: "filter", filter: { id: "f", column: "subscription_status", op: "eq", value: "active" } },
-      { id: "b", type: "calculate", to: "yearly_value", expr: "monthly_price * 12" },
-      { id: "c", type: "group", columns: ["kitchen"], aggs: [{ column: "customer_id", agg: "count", as: "active_customers" }, { column: "yearly_value", agg: "sum", as: "yearly_value" }] },
-    ],
-    sql: compileSteps("model:dim_customers", [
-      { id: "a", type: "filter", filter: { id: "f", column: "subscription_status", op: "eq", value: "active" } },
-      { id: "b", type: "calculate", to: "yearly_value", expr: "monthly_price * 12" },
-      { id: "c", type: "group", columns: ["kitchen"], aggs: [{ column: "customer_id", agg: "count", as: "active_customers" }, { column: "yearly_value", agg: "sum", as: "yearly_value" }] },
-    ]) },
-  m("mart_kitchen_performance", "Delivery quality and volume for each kitchen.", "table", `SELECT kitchen, city, count(*) AS orders, avg(delivery_minutes) AS avg_delivery_minutes,\n       avg(rating) AS avg_rating, avg(is_late::INT) * 100 AS late_pct, sum(amount) AS order_value\nFROM {{ ref('fct_orders') }}\nGROUP BY 1, 2`, [{ type: "unique", column: "kitchen" }]),
-];
-
-const w = (id: string, title: string, type: Widget["type"], x: number, y: number, ww: number, h: number, table: string, measures: Widget["measures"], rest: Partial<Widget> = {}): Widget =>
-  ({ id, title, type, x, y, w: ww, h, table, measures, filters: [], showLegend: true, ...rest });
-const PAY = "analytics.fct_payments", ORD = "analytics.fct_orders", SUB = "analytics.fct_subscriptions", MK = "analytics.mart_kitchen_performance";
-const paid: Filter[] = [{ id: "paid", column: "status", op: "eq", value: "paid" }];
-const active: Filter[] = [{ id: "act", column: "status", op: "eq", value: "active" }];
-const cancelled: Filter[] = [{ id: "can", column: "status", op: "eq", value: "cancelled" }];
+const R = "raw_northfork";
+const query = (id: string, name: string, sql: string, now: string): SavedQuery => ({ id, name, sql: sql.trim(), owner: "Data team", updatedAt: now });
 
 export function defaultConfig(): Config {
   return {
-    connections: [], pipelines: [], models: [], views: [], dashboards: [], metrics: [], queries: [],
+    connections: [], pipelines: [], queries: [],
     settings: { workspace: "My workspace", accent: "#4124fb", theme: "system", density: "compact", currency: "USD", locale: "en-US", timezone: "America/New_York" },
   };
 }
@@ -121,43 +86,31 @@ export function sampleConfig(): Partial<Config> {
   return {
     connections: [{ id: SAMPLE_ID, name: "Northfork Meals production (sample)", type: "sample", slug: "northfork", createdAt: now }],
     pipelines: [samplePipeline],
-    models: sampleModels,
-    views: [
-      { id: "v-orders", name: "All orders", table: ORD, layout: "grid", filters: [], match: "all", sorts: [{ column: "ordered_at", dir: "desc" }], hidden: [], widths: {}, frozen: 1, density: "compact", colorRules: [{ id: "c1", column: "status", op: "eq", value: "cancelled", tone: "bad" }, { id: "c2", column: "is_late", op: "eq", value: "true", tone: "warn" }], shared: true },
-      { id: "v-late", name: "Late deliveries", table: ORD, layout: "grid", filters: [{ id: "f1", column: "is_late", op: "eq", value: "true" }], match: "all", sorts: [{ column: "delivery_minutes", dir: "desc" }], hidden: ["customer_id", "kitchen_id"], widths: {}, frozen: 1, density: "compact", colorRules: [], shared: true },
-      { id: "v-board", name: "Customers by subscription", table: "analytics.dim_customers", layout: "board", filters: [], match: "all", sorts: [{ column: "lifetime_value", dir: "desc" }], hidden: [], widths: {}, frozen: 1, density: "regular", groupBy: "subscription_status", titleColumn: "full_name", colorRules: [], shared: true },
-      { id: "v-pivot", name: "Revenue by kitchen and plan", table: PAY, layout: "pivot", filters: paid, match: "all", sorts: [], hidden: [], widths: {}, frozen: 0, density: "compact", pivotRow: "kitchen", pivotCol: "plan", pivotValue: "amount", pivotAgg: "sum", colorRules: [], shared: true },
+    queries: [
+      query("q-revenue", "Revenue by month", `
+SELECT date_trunc('month', paid_at)::DATE AS month, sum(amount) AS revenue, count(DISTINCT customer_id) AS paying_customers
+FROM ${R}.payments
+WHERE status = 'paid'
+GROUP BY 1
+ORDER BY 1;`, now),
+      query("q-late", "Late deliveries by kitchen", `
+SELECT k.name AS kitchen, count(*) AS orders, round(avg(o.delivery_minutes), 1) AS avg_minutes,
+       round(100.0 * count(*) FILTER (WHERE o.delivery_minutes > 45) / count(*), 1) AS late_pct
+FROM ${R}.orders o
+JOIN ${R}.kitchens k USING (kitchen_id)
+GROUP BY 1
+ORDER BY late_pct DESC;`, now),
+      query("q-churn", "Why subscribers cancel", `
+SELECT cancel_reason, count(*) AS cancellations
+FROM ${R}.subscriptions
+WHERE status = 'cancelled'
+GROUP BY 1
+ORDER BY 2 DESC;`, now),
+      query("q-masked", "Customers, with personal data masked", `
+-- full_name and phone are masked and email is replaced with a code, before the data reached the warehouse
+SELECT customer_id, full_name, email, phone, city, plan
+FROM ${R}.customers
+LIMIT 100;`, now),
     ],
-    dashboards: [
-      { id: "d-exec", name: "Executive overview", description: "Revenue, subscribers and retention.", owner: "Data team", filters: [], widgets: [
-        w("s1", "City", "slicer", 0, 0, 4, 2, PAY, [], { dimension: "city" }),
-        w("s2", "Plan", "slicer", 4, 0, 4, 2, PAY, [], { dimension: "plan" }),
-        w("k1", "Revenue collected", "kpi", 0, 2, 3, 3, PAY, [{ column: "amount", agg: "sum" }], { filters: paid, format: "compact", trendDate: "paid_at" }),
-        w("k2", "Active subscribers", "kpi", 3, 2, 3, 3, SUB, [{ column: "subscription_id", agg: "count_distinct" }], { filters: active }),
-        w("k3", "Average delivery time, minutes", "kpi", 6, 2, 3, 3, ORD, [{ column: "delivery_minutes", agg: "avg" }]),
-        w("k4", "Failed payments", "kpi", 9, 2, 3, 3, PAY, [{ column: "payment_id", agg: "count" }], { filters: [{ id: "x", column: "status", op: "eq", value: "failed" }] }),
-        w("c1", "Revenue by month", "area", 0, 5, 8, 7, PAY, [{ column: "amount", agg: "sum", label: "Revenue" }], { dimension: "paid_at", dateGrain: "month", filters: paid, format: "compact" }),
-        w("c2", "Revenue by kitchen", "bar", 8, 5, 4, 7, PAY, [{ column: "amount", agg: "sum", label: "Revenue" }], { dimension: "kitchen", filters: paid, format: "compact" }),
-        w("c3", "Revenue by plan and quarter", "stacked_column", 0, 12, 6, 7, PAY, [{ column: "amount", agg: "sum" }], { dimension: "paid_at", dateGrain: "quarter", series: "plan", filters: paid, format: "compact" }),
-        w("c4", "Why subscribers cancel", "donut", 6, 12, 3, 7, SUB, [{ column: "subscription_id", agg: "count", label: "Cancellations" }], { dimension: "cancel_reason", filters: cancelled }),
-        w("c5", "Payment method", "treemap", 9, 12, 3, 7, PAY, [{ column: "amount", agg: "sum" }], { dimension: "method", filters: paid, format: "compact" }),
-      ] },
-      { id: "d-ops", name: "Kitchen operations", description: "Delivery quality across kitchens.", owner: "Data team", filters: [], widgets: [
-        w("o1", "Orders", "kpi", 0, 0, 3, 3, ORD, [{ column: "order_id", agg: "count" }], { trendDate: "ordered_at" }),
-        w("o2", "Late deliveries share", "gauge", 3, 0, 3, 5, MK, [{ column: "late_pct", agg: "avg" }], { target: 100, format: "percent" }),
-        w("o3", "Average rating", "kpi", 0, 3, 3, 2, ORD, [{ column: "rating", agg: "avg" }]),
-        w("o4", "Orders by month", "line", 6, 0, 6, 5, ORD, [{ column: "order_id", agg: "count", label: "Orders" }], { dimension: "ordered_at", dateGrain: "month" }),
-        w("o5", "Kitchen scorecard", "table", 0, 5, 7, 6, MK, []),
-        w("o6", "Orders by status", "bar", 7, 5, 5, 6, ORD, [{ column: "order_id", agg: "count" }], { dimension: "status" }),
-        w("o7", "Orders by kitchen and meal", "heatmap", 0, 11, 12, 6, ORD, [{ column: "order_id", agg: "count" }], { dimension: "kitchen", series: "meal" }),
-      ] },
-    ],
-    metrics: [
-      { id: "m-rev", name: "Revenue collected", description: "Sum of paid payment amounts.", table: PAY, measure: { column: "amount", agg: "sum", expr: PAID_REVENUE }, dateColumn: "paid_at", format: "compact", owner: "Finance" },
-      { id: "m-subs", name: "Subscriptions", description: "Unique subscriptions ever started.", table: SUB, measure: { column: "subscription_id", agg: "count_distinct" }, dateColumn: "started_at", format: "number", owner: "Growth" },
-      { id: "m-orders", name: "Orders", description: "Meal orders placed.", table: ORD, measure: { column: "order_id", agg: "count" }, dateColumn: "ordered_at", format: "number", owner: "Operations" },
-      { id: "m-del", name: "Average delivery time, minutes", description: "Average minutes from dispatch to delivery.", table: ORD, measure: { column: "delivery_minutes", agg: "avg" }, dateColumn: "ordered_at", format: "number", owner: "Operations" },
-    ],
-    queries: [{ id: "q-top", name: "Top customers by lifetime value", owner: "Data team", updatedAt: now, sql: "SELECT customer_id, full_name, kitchen, plan, lifetime_value\nFROM analytics.dim_customers\nORDER BY lifetime_value DESC\nLIMIT 50;" }],
   };
 }

@@ -5,8 +5,8 @@ import Landing from "@/components/Landing";
 const display = localFont({ src: "../fonts/InterDisplay-Medium.woff2", weight: "500", variable: "--font-inter-display" });
 
 export const metadata: Metadata = {
-  title: "Basalt: your whole data stack, in one workspace",
-  description: "Data sync, personal data masking, transformations and dashboards in one workspace, with the sign-in and audit controls companies ask for.",
+  title: "Basalt: zero-impact PostgreSQL analytics",
+  description: "Copy PostgreSQL to a fast columnar warehouse on one server, with personal data masked before it is stored and real-time sync that never slows production.",
 };
 
 export default function Page() {

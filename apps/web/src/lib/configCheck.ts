@@ -8,12 +8,7 @@ export function configProblem(c: unknown): string | null {
   if (!o.settings || typeof o.settings !== "object" || Array.isArray(o.settings)) return "settings";
   const lists: [string, boolean, (x: Record<string, unknown>) => boolean][] = [
     ["pipelines", true, (x) => Array.isArray(x.streams) && x.streams.every((s) => !!s && typeof s.name === "string" && !!s.rules && typeof s.rules === "object")],
-    ["models", true, () => true],
-    ["views", true, () => true],
-    ["dashboards", true, (x) => Array.isArray(x.widgets) && x.widgets.every((w) => !!w && typeof w === "object") && Array.isArray(x.filters)],
-    ["metrics", true, () => true],
     ["queries", true, () => true],
-    ["notebooks", false, (x) => Array.isArray(x.cells) && x.cells.every((y) => !!y && typeof y === "object")],
   ];
   for (const [name, required, inner] of lists) {
     const l = o[name];
@@ -27,12 +22,12 @@ export function configProblem(c: unknown): string | null {
 type Item = { id: string };
 type Rec = Record<string, unknown>;
 export type ConfigDelta = { lists: Record<string, { upsert: Item[]; remove: string[]; order?: string[] }>; objects: Record<string, { set: Rec; unset: string[] }> };
-const LISTS = ["pipelines", "models", "views", "dashboards", "metrics", "queries", "notebooks"], OBJECTS = ["settings", "project", "semantic"];
+const LISTS = ["pipelines", "queries"], OBJECTS = ["settings"];
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Only what this browser changed since it last saved. Sending the whole config let a tab opened earlier undo what others had saved since.
- * shortcut: two people editing the same dashboard or model still means the last save wins; add per-item versions if that becomes common.
+ * shortcut: two people editing the same pipeline or query still means the last save wins; add per-item versions if that becomes common.
  */
 export function configDelta(base: object, next: object): ConfigDelta {
   const b = base as Rec, n = next as Rec, out: ConfigDelta = { lists: {}, objects: {} };

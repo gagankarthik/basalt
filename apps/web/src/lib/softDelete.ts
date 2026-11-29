@@ -4,7 +4,7 @@ import { q } from "./sql.ts";
 export const DELETED = "_basalt_deleted";
 
 /**
- * Flags rows the source no longer has, rather than removing them, so history stays and a model can choose to filter them. A row that comes back is unflagged.
+ * Flags rows the source no longer has, rather than removing them, so history stays and a query can choose to filter them. A row that comes back is unflagged.
  * keys is a table or view of every key the source has now. A read that came back empty is treated as a failed read, not as "everything was deleted".
  */
 export async function markDeleted(c: DuckDBConnection, dest: string, primaryKey: string, keys: string) {
